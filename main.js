@@ -43,7 +43,7 @@
       world.sparks.burst(e.x, e.y, e.z, '#ffc65c', 16, 5); fx.cheer = Math.max(fx.cheer, 0.5);
       if (e.from === 'player' && e.by === me) { fx.mark = 0.14; tone({ from: 1300, to: 1700, time: 0.07, type: 'triangle', gain: 0.2 }); }
     },
-    heal(e) { world.sparks.burst(0, 1, 0, '#fff3dc', 24, 4); if (isMe(e)) chime([520, 660, 880]); },
+    heal(e) { world.sparks.burst(e.x, 1, e.z, '#fff3dc', 24, 4); if (isMe(e)) chime([520, 660, 880]); },
     revive(e) { world.sparks.burst(e.x, 1, e.z, '#ffc65c', 30, 5); chime([440, 660, 880]); },
     death(e) {
       fx.cheer = 2.6; noise(0.9, 0.4, 900);
@@ -58,9 +58,9 @@
   // ---------- Pantallas ----------
   const picked = name => document.querySelector(`[name=${name}]:checked`).value;
   const MENU = {
-    duel: ['Tú contra un robot gladiador. Cúbrete tras las columnas, esquiva sus disparos y gana tres rondas antes que él. El botiquín del centro cura al primero que llegue.', 'Jugar'],
+    duel: ['Tú contra un robot gladiador. Cúbrete tras las columnas, esquiva sus disparos y gana tres rondas antes que él. El botiquín cura al primero que llegue.', 'Jugar'],
     coop: ['Tú y otra persona contra cinco oleadas de robots. Si uno cae, el otro lo reanima quedándose a su lado tres segundos.', 'Crear sala'],
-    pvp: ['Tú contra otra persona. Gana quien consiga antes cinco rondas. El botiquín del centro cura al primero que llegue.', 'Crear sala'],
+    pvp: ['Tú contra otra persona. Gana quien consiga antes cinco rondas. El botiquín cura al primero que llegue.', 'Crear sala'],
   };
   const canPlayOnline = self === top;
 
@@ -74,15 +74,18 @@
     const online = next === 'menu' && picked('mode') !== 'duel';
     $('modes').hidden = next !== 'menu' || !canPlayOnline;
     $('levels').hidden = !(next === 'menu' && picked('mode') !== 'pvp' || next === 'over' && !link);
+    $('place').hidden = !(next === 'menu' || next === 'over' && !link);
     $('online').hidden = !(online || next === 'invited'); $('join').hidden = !online;
     $('lobby').hidden = !(next === 'lobby' && link?.host && link.code && !link.up);
     $('title').textContent = title; $('text').textContent = text;
     $('play').hidden = !play; $('play').disabled = !ready; $('play').textContent = play || '';
     $('menu').hidden = !leave; $('menu').textContent = leave;
   }
+  // Partida nueva en solitario con lo elegido en el menú; «al azar» y «automática» se deciden aquí.
+  const fresh = () => Sim.create({ level: picked('level'), map: Maps.resolve($('arena').value), hour: Light.resolve($('hora').value) });
   function toMenu(text) {
     if (link) { link = null; Net.leave(); }
-    me = 0; invited = null; game = Sim.create({ level: picked('level') });
+    me = 0; invited = null; game = fresh(); world.setArena(game.map, game.hour);
     if (location.hash.startsWith('#sala-')) history.replaceState(null, '', location.pathname + location.search);
     const [about, play] = MENU[picked('mode')];
     show('menu', { title: typeof text === 'string' ? 'Fin de la sala' : 'Duelo en la arena', text: typeof text === 'string' ? text : about, play });
@@ -98,7 +101,7 @@
     if (view === 'invited') return joinRoom(invited);
     if (view === 'menu' && picked('mode') !== 'duel') return createRoom();
     if (link) return link.host && link.up ? newMatch() : undefined;
-    game = Sim.create({ level: picked('level') }); Store.set('duelo-nivel', game.level); spare = 0;
+    game = fresh(); Store.set('duelo-nivel', game.level); world.setArena(game.map, game.hour); spare = 0;
     input.lock(); show('playing');
   }
   function pause() {
@@ -126,7 +129,7 @@
   const lobbyText = { coop: 'Cooperativo', pvp: '1 contra 1' };
 
   function createRoom() {
-    link = { host: true, mode: picked('mode'), level: picked('level'), code: '', mate: '', up: false, matePaused: false, sent: 0, seen: 0, timer: 0, events: [], remote: {}, started: false };
+    link = { host: true, mode: picked('mode'), level: picked('level'), map: $('arena').value, hour: $('hora').value, code: '', mate: '', up: false, matePaused: false, sent: 0, seen: 0, timer: 0, events: [], remote: {}, started: false };
     me = 0; Store.set('duelo-nivel', link.level);
     show('lobby', { title: 'Creando la sala…', text: 'Un momento.', leave: 'Cancelar' });
     Net.host(myName(), {
@@ -183,13 +186,15 @@
 
   const stamp = () => `${game.id}/${game.epoch}`;
   function newMatch() {
-    game = Sim.create({ mode: link.mode, level: link.level, id: Date.now() });
+    game = Sim.create({ mode: link.mode, level: link.level, map: Maps.resolve(link.map), hour: Light.resolve(link.hour), id: Date.now() });
+    world.setArena(game.map, game.hour);
     link.started = true; link.events = []; link.remote = { remote: true }; spare = 0;
     input.lock(); show('playing'); sync(true);
   }
   function receive(next) {
     const fresh = link.game !== next.id, old = game, kept = !fresh && old.epoch === next.epoch ? old.players[1] : null;
     game = { ...next, events: [] };
+    world.setArena(game.map, game.hour); // el anfitrión ya resolvió «al azar» y «automática»
     if (kept) for (const k of ['x', 'z', 'yaw', 'pitch', 'vel', 'side', 'turnHeld']) game.players[1][k] = kept[k];
     if (fresh) { link.game = next.id; spare = 0; if (next.phase !== 'over') show('playing'); else finish(); }
   }
@@ -277,6 +282,15 @@
   label();
   const saved = Store.get('duelo-nivel');
   if (Sim.LEVELS[saved]) $('level-' + saved).checked = true;
+  // Arena y hora: se recuerdan, y el escenario del menú enseña lo elegido.
+  for (const [id, key] of [['arena', 'duelo-arena'], ['hora', 'duelo-hora']]) {
+    const value = Store.get(key);
+    if ([...$(id).options].some(o => o.value === value)) $(id).value = value;
+    $(id).addEventListener('change', () => {
+      Store.set(key, $(id).value);
+      if (view === 'menu' || view === 'over' && !link) { game = fresh(); world.setArena(game.map, game.hour); }
+    });
+  }
   $('name').value = Store.get('duelo-nombre') || '';
 
   // ---------- Dibujo ----------
@@ -324,7 +338,7 @@
     const { bots, mate, rival, tag, kit, bolts, boltMat, gun } = world, p = mine(), cam = world.camera;
     for (const a of [...bots, mate, rival]) a.group.visible = false;
     tag.sprite.visible = false; cam.rotation.order = 'YXZ';
-    kit.visible = game.kit.wait <= 0; kit.position.set(0, 0.75 + (calm ? 0 : Math.sin(clock * 2.4) * 0.12), 0); kit.rotation.y = clock * (calm ? 0 : 1.1);
+    kit.visible = game.kit.wait <= 0; kit.position.set(game.kit.x, 0.75 + (calm ? 0 : Math.sin(clock * 2.4) * 0.12), game.kit.z); kit.rotation.y = clock * (calm ? 0 : 1.1);
 
     if ($('hud').hidden) {
       // Fuera de la partida, la cámara presenta al rival a la luz del atardecer.
@@ -397,9 +411,10 @@
     g.scale(0.8, 0.8); g.rotate(p.yaw); g.translate(-p.x * k, -p.z * k);
     g.fillStyle = '#ffffff1c'; g.beginPath(); g.arc(0, 0, Sim.ARENA * k, 0, 7); g.fill();
     g.fillStyle = '#e5a070';
-    for (const c of Sim.PILLARS) { g.beginPath(); g.arc(c.x * k, c.z * k, c.r * k, 0, 7); g.fill(); }
-    for (const w of Sim.WALLS) g.fillRect((w.x - w.w / 2) * k, (w.z - w.d / 2) * k, w.w * k, w.d * k);
-    if (game.kit.wait <= 0) { g.fillStyle = '#fff3dc'; g.fillRect(-9, -3, 18, 6); g.fillRect(-3, -9, 6, 18); }
+    const L = Sim.layout(game);
+    for (const c of L.pillars) { g.beginPath(); g.arc(c.x * k, c.z * k, c.r * k, 0, 7); g.fill(); }
+    for (const w of L.walls) g.fillRect((w.x - w.w / 2) * k, (w.z - w.d / 2) * k, w.w * k, w.d * k);
+    if (game.kit.wait <= 0) { const x = game.kit.x * k, z = game.kit.z * k; g.fillStyle = '#fff3dc'; g.fillRect(x - 9, z - 3, 18, 6); g.fillRect(x - 3, z - 9, 6, 18); }
     for (const f of Sim.foes(game, me)) dot(f, '#f0385a', 11);
     if (game.mode === 'coop') { const q = game.players[1 - me]; dot(q, '#ffc65c', q.hp > 0 || calm ? 11 : 11 + Math.sin(clock * 8) * 5); }
     g.restore();
@@ -495,7 +510,7 @@
     }
     resize(); addEventListener('resize', resize);
     toMenuOrInvite();
-    if (data?.game?.players && data.game.mode === 'duel' && data.game.phase !== 'over') { game = data.game; $('level-' + game.level).checked = true; view = 'playing'; pause(); }
+    if (data?.game?.players && data.game.mode === 'duel' && data.game.phase !== 'over') { game = { map: 'coliseo', hour: 'atardecer', ...data.game }; world.setArena(game.map, game.hour); $('level-' + game.level).checked = true; view = 'playing'; pause(); }
     requestAnimationFrame(frame);
   }
   function toMenuOrInvite() {

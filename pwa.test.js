@@ -20,3 +20,10 @@ test('el escenario no descarga imágenes: todo se pinta en código', () => {
   const arena = fs.readFileSync('arena.js', 'utf8');
   assert.doesNotMatch(arena, /textures\/|\.(jpe?g|png|webp|hdr)\b|TextureLoader/);
 });
+
+test('los mapas y las horas se cargan antes que el juego y el escenario', () => {
+  const order = [...html.matchAll(/<script src="([^"]+)"/g)].map(m => m[1]);
+  for (const first of ['maps.js', 'light.js']) for (const later of ['sim.js', 'arena.js', 'world.js']) {
+    assert(order.indexOf(first) >= 0 && order.indexOf(first) < order.indexOf(later), `${first} antes que ${later}`);
+  }
+});

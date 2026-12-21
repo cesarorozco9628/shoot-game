@@ -30,7 +30,7 @@ test('en diagonal no se corre más que de frente', () => {
 });
 
 test('los muros tapan la visión y detienen los disparos', () => {
-  assert.equal(Sim.sees({ x: 0, z: 20 }, { x: 0, z: -20 }), false);
+  assert.equal(Sim.sees(Sim.create(), { x: 0, z: 20 }, { x: 0, z: -20 }), false);
   const s = playing('normal');
   s.bots[0].z = 5; s.bots[0].x = 0; Sim.step(s, [{ fire: true }], DT);
   for (let i = 0; i < 40; i++) { s.bots[0].x = 0; s.bots[0].z = 5; Sim.step(s, [{}], DT); }
@@ -54,8 +54,8 @@ test('nadie atraviesa obstáculos ni sale de la arena', () => {
       for (const p of [s.players[0], s.bots[0]]) {
         assert(Number.isFinite(p.x + p.z + p.yaw));
         assert(Math.hypot(p.x, p.z) <= Sim.ARENA);
-        for (const c of Sim.PILLARS) assert(Sim.dist(p, c) >= c.r + Sim.BODY - 0.05);
-        for (const w of Sim.WALLS) assert(Math.abs(p.x - w.x) >= w.w / 2 || Math.abs(p.z - w.z) >= w.d / 2);
+        for (const c of Sim.layout(s).pillars) assert(Sim.dist(p, c) >= c.r + Sim.BODY - 0.05);
+        for (const w of Sim.layout(s).walls) assert(Math.abs(p.x - w.x) >= w.w / 2 || Math.abs(p.z - w.z) >= w.d / 2);
       }
     }
   }

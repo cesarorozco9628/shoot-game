@@ -98,7 +98,18 @@ const World = (() => {
     camera.add(gun.group);
     const boltGeo = new T.SphereGeometry(0.13, 10, 8), boltMat = { friend: glow('#5ff5e2'), foe: glow('#ff3d63') }, bolts = [];
     for (let i = 0; i < 60; i++) { const b = new T.Mesh(boltGeo, boltMat.friend); b.visible = false; scene.add(b); bolts.push(b); }
-    return { renderer, scene, camera, arena, flags: arena.flags, fans: arena.fans, bots, mate, rival, tag, gun, kit, sparks, bolts, boltMat };
+    const world = { renderer, scene, camera, arena, flags: arena.flags, fans: arena.fans, bots, mate, rival, tag, gun, kit, sparks, bolts, boltMat };
+    // Cambia de arena o de hora: rehace el escenario y pasa los reflejos nuevos al metal.
+    world.setArena = (map, hour) => {
+      const old = world.arena;
+      if (old.map === Maps.get(map).id && old.hour === Light.resolve(hour)) return false;
+      const next = Arena.build(scene, renderer, map, hour);
+      scene.traverse(o => { for (const m of [].concat(o.material || [])) if (m.envMap === old.environment) m.envMap = next.environment; });
+      old.dispose();
+      Object.assign(world, { arena: next, flags: next.flags, fans: next.fans });
+      return true;
+    };
+    return world;
   }
   return { build };
 })();
