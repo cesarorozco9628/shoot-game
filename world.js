@@ -144,28 +144,6 @@ const World = (() => {
     }
   }
 
-  // Une las piezas fijas de un grupo que comparten material: con varios robots en pantalla
-  // reduce mucho lo que la tarjeta gráfica dibuja por separado.
-  function fuse(group, keep = []) {
-    const byMaterial = new Map();
-    for (const m of [...group.children]) {
-      if (!m.isMesh || keep.includes(m)) continue;
-      m.updateMatrix();
-      const geo = (m.geometry.index ? m.geometry.toNonIndexed() : m.geometry.clone()).applyMatrix4(m.matrix);
-      byMaterial.set(m.material, [...(byMaterial.get(m.material) || []), geo]); group.remove(m);
-    }
-    for (const [material, parts] of byMaterial) {
-      const all = new T.BufferGeometry();
-      for (const name of ['position', 'normal']) {
-        const data = new Float32Array(parts.reduce((n, p) => n + p.attributes[name].array.length, 0));
-        let at = 0;
-        for (const p of parts) { data.set(p.attributes[name].array, at); at += p.attributes[name].array.length; }
-        all.setAttribute(name, new T.BufferAttribute(data, 3));
-      }
-      mesh(all, material, 0, 0, 0, group);
-    }
-  }
-
   // Cartel con el nombre de la otra persona, siempre de cara a la cámara.
   function nameTag(scene) {
     const c = document.createElement('canvas'); c.width = 512; c.height = 96;
@@ -186,33 +164,17 @@ const World = (() => {
     };
   }
 
-  // El personaje mira hacia -z, igual que la cámara, para compartir el mismo yaw.
-  function robot({ hull: hullHex = '#7a1f3d', light = '#ff4a6b', crest = '#f0385a', size = 1 } = {}) {
-    const g = new T.Group(), hull = mat(hullHex, { metalness: 0.45, roughness: 0.4 }), bronze = mat('#ffb84d', { metalness: 0.6, roughness: 0.35 }), dark = mat('#26222e', { metalness: 0.5, roughness: 0.5 }), eye = glow(light);
-    const legs = [-0.27, 0.27].map(x => {
-      const l = new T.Group(); l.position.set(x, 0.95, 0); g.add(l);
-      mesh(cyl(0.15, 0.13, 0.5, 10), dark, 0, -0.22, 0, l); mesh(cyl(0.2, 0.15, 0.45, 10), bronze, 0, -0.62, 0, l); mesh(box(0.3, 0.16, 0.5), dark, 0, -0.87, -0.08, l);
-      return l;
-    });
-    const top = new T.Group(); top.position.y = 0.95; g.add(top);
-    for (let i = 0; i < 7; i++) { const a = i / 7 * Math.PI * 2, s = mesh(box(0.27, 0.42, 0.07), i % 2 ? hull : bronze, Math.sin(a) * 0.4, 0, Math.cos(a) * 0.33, top); s.rotation.y = a; }
-    mesh(cyl(0.52, 0.36, 0.78, 8), hull, 0, 0.5, 0, top);
-    mesh(cyl(0.2, 0.2, 0.09, 20), eye, 0, 0.55, -0.47, top).rotation.x = Math.PI / 2;
-    mesh(new T.TorusGeometry(0.22, 0.05, 8, 24), bronze, 0, 0.55, -0.49, top);
-    for (const x of [-0.62, 0.62]) mesh(new T.SphereGeometry(0.27, 16, 12), bronze, x, 0.76, 0, top);
-    mesh(cyl(0.12, 0.12, 0.5, 10), dark, -0.66, 0.42, 0, top); mesh(cyl(0.44, 0.44, 0.09, 24), bronze, -0.74, 0.25, -0.25, top).rotation.x = Math.PI / 2;
-    const gun = new T.Group(); gun.position.set(0.66, 0.42, -0.1); top.add(gun);
-    mesh(cyl(0.17, 0.2, 0.75, 12), dark, 0, 0, -0.25, gun).rotation.x = Math.PI / 2; mesh(cyl(0.2, 0.2, 0.12, 12), bronze, 0, 0, -0.55, gun).rotation.x = Math.PI / 2;
-    const muzzle = mesh(new T.SphereGeometry(0.15, 12, 10), eye, 0, 0, -0.66, gun);
-    const head = new T.Group(); head.position.y = 1.12; top.add(head);
-    mesh(new T.SphereGeometry(0.32, 20, 14), bronze, 0, 0.08, 0, head); mesh(cyl(0.32, 0.26, 0.3, 16), bronze, 0, -0.08, 0, head);
-    mesh(box(0.44, 0.1, 0.12), eye, 0, 0.04, -0.27, head); mesh(box(0.08, 0.36, 0.1), bronze, 0, -0.05, -0.32, head);
-    const plume = mat(crest);
-    for (let i = 0; i < 9; i++) { const a = -0.9 + i * 0.3, p = mesh(box(0.1, 0.32, 0.17), plume, 0, 0.08 + Math.cos(a) * 0.46, Math.sin(a) * 0.46, head); p.rotation.x = a; }
-    for (const l of [...legs, top, head]) fuse(l);
-    fuse(gun, [muzzle]);
-    g.scale.setScalar(size); g.rotation.order = 'YXZ'; g.visible = false;
-    return { group: g, legs, top, muzzle, x: 0, z: 0, yaw: 0, stride: 0, fall: 0, gone: 0, flash: 0 };
+  // Lo que reflejan las armaduras: el cielo del atardecer, la arena y las gradas.
+  function reflections(renderer) {
+    const place = new T.Scene(), basic = (hex, power = 1, side = T.FrontSide) => new T.MeshBasicMaterial({ color: color(hex).multiplyScalar(power), side });
+    sky(place);
+    const floor = new T.Mesh(new T.CircleGeometry(60, 32), basic('#e2a765', 0.8)); floor.rotation.x = -Math.PI / 2; floor.position.y = -1.5; place.add(floor);
+    const wall = new T.Mesh(new T.CylinderGeometry(50, 40, 14, 32, 1, true), basic('#c8693f', 0.8, T.BackSide)); wall.position.y = 5; place.add(wall);
+    // El sol, y una luz suave enfrente para que el metal no se apague a contraluz.
+    for (const [x, y, z, r, hex, power] of [[-30, 34, -40, 9, '#ffe0a8', 14], [20, 24, 45, 14, '#ffd9b8', 3.2], [45, 20, -10, 9, '#bfe6e6', 2.4]]) { const m = new T.Mesh(new T.SphereGeometry(r, 16, 12), basic(hex, power)); m.position.set(x, y, z); place.add(m); }
+    const maker = new T.PMREMGenerator(renderer), map = maker.fromScene(place, 0.02, 0.1, 400).texture;
+    maker.dispose();
+    return map;
   }
 
   function blaster() {
@@ -273,9 +235,16 @@ const World = (() => {
     scene.fog = new T.Fog(color('#f2a077'), 45, 150); scene.add(camera);
     sky(scene); lights(scene); ground(scene); cover(scene);
     const flags = stands(scene), fans = crowd(scene), gun = blaster(), kit = medkit(scene), sparks = particles(scene);
-    const bots = Array.from({ length: Math.max(...Sim.COOP.waves) }, () => robot());
+    const metal = reflections(renderer), red = '#d3203f';
+    const types = [
+      { armor: '#a3183a', trim: '#ffcf70', plain: '#d08b3c', cloth: red, light: '#ff4a6b', crest: 'largo' },   // murmillo de bronce
+      { armor: '#7d1230', trim: '#e0a04a', plain: '#9aa3b2', cloth: red, light: '#ff4a6b', crest: 'ancho' },   // centurión de acero
+      { armor: '#3b3440', trim: '#ffb84d', plain: '#8a3b2a', cloth: '#ff6a2b', light: '#ff4a6b', crest: 'plumas' }, // tracio de hierro oscuro
+    ];
+    const bots = Array.from({ length: Math.max(...Sim.COOP.waves) }, (_, i) => Fighter.build(metal, types[i % types.length]));
     // Las personas son del tamaño de su zona de impacto: 1,9 m.
-    const mate = robot({ hull: '#0f7f83', light: '#5ff5e2', crest: '#4fe3d2', size: 0.76 }), rival = robot({ hull: '#5b2a7a', size: 0.76 }), tag = nameTag(scene);
+    const mate = Fighter.build(metal, { armor: '#0b8f8c', trim: '#ffcf70', plain: '#c9d3d6', cloth: '#25c9b8', light: '#5ff5e2', crest: 'largo' }, 0.76);
+    const rival = Fighter.build(metal, { armor: '#6a2aa0', trim: '#ffcf70', plain: '#b9bcc9', cloth: '#a13be0', light: '#ff4a6b', crest: 'ancho' }, 0.76), tag = nameTag(scene);
     for (const a of [...bots, mate, rival]) scene.add(a.group);
     camera.add(gun.group);
     const boltGeo = new T.SphereGeometry(0.13, 10, 8), boltMat = { friend: glow('#5ff5e2'), foe: glow('#ff3d63') }, bolts = [];
