@@ -47,7 +47,9 @@ El juego es una PWA. Publicado en una dirección HTTPS, se instala como una apli
 - `index.html`: página, menú y HUD.
 - `sim.js`: reglas, colisiones e IA de los robots, sin dependencias del navegador.
 - `fighter.js`: modelo de los gladiadores.
-- `world.js`: escenario, luces y demás objetos en three.js.
+- `arena.js`: el coliseo (cielo, luz, suelo, coberturas, muro con portones, gradas y público).
+- `world.js`: arma, actores y efectos en three.js.
+- `textures/`: fotos de piedra, arena, enlucido, mármol y cielo.
 - `input.js`: teclado, mouse y pantalla táctil.
 - `sound.js`: sonido sintetizado y preferencias guardadas.
 - `net.js`: salas, mensajes y reconexión entre dos dispositivos.
@@ -62,3 +64,7 @@ Con Node.js 20 o posterior:
 ```bash
 node --test
 ```
+
+## Créditos
+
+Las texturas y el cielo son de [Poly Haven](https://polyhaven.com) (licencia CC0): `sand_01`, `sandstone_blocks_08`, `marble_01`, `red_plaster_weathered` y `kloppenheim_06_puresky`, recomprimidas para el juego.
