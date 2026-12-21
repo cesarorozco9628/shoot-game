@@ -22,12 +22,20 @@ Hace falta conexión a internet: three.js y las tipografías se cargan desde una
 
 También se puede jugar con las flechas: ↑ ↓ para avanzar y ← → para girar.
 
+## Instalar en el teléfono
+
+El juego es una PWA. Publicado en una dirección HTTPS, se instala como una aplicación y funciona sin conexión:
+
+- **Android (Chrome):** botón «Instalar el juego» del menú.
+- **iPhone y iPad:** menú Compartir del navegador y «Agregar a inicio».
+
 ## Código
 
 - `index.html`: página, menú y HUD.
 - `sim.js`: reglas, colisiones e IA del rival, sin dependencias del navegador.
 - `world.js`: escenario y modelos en three.js.
 - `main.js`: controles, sonido y bucle principal.
+- `sw.js` y `manifest.webmanifest`: instalación y uso sin conexión.
 - `balance.js`: simula partidas completas para medir la dificultad.
 
 ## Pruebas

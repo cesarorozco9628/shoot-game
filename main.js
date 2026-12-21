@@ -243,13 +243,29 @@
   useTouch(matchMedia('(pointer: coarse)').matches);
   addEventListener('pointerdown', e => { if (mode !== 'playing') useTouch(e.pointerType === 'touch'); }, true);
   const full = document.documentElement;
-  $('full').hidden = !document.fullscreenEnabled || !full.requestFullscreen;
+  const installed = ['fullscreen', 'standalone'].some(d => matchMedia(`(display-mode: ${d})`).matches) || navigator.standalone === true;
+  $('full').hidden = installed || !document.fullscreenEnabled || !full.requestFullscreen;
   $('full').addEventListener('click', async () => {
     try {
       if (document.fullscreenElement) await document.exitFullscreen();
       else { await full.requestFullscreen(); await screen.orientation?.lock?.('landscape'); }
     } catch { /* el navegador puede no permitirlo */ }
   });
+
+  // Instalación como aplicación: Android y PC avisan con un evento; en iPhone y iPad se hace desde Compartir.
+  let installPrompt = null;
+  addEventListener('beforeinstallprompt', e => { e.preventDefault(); installPrompt = e; $('install').hidden = false; });
+  addEventListener('appinstalled', () => { $('install').hidden = true; });
+  $('install').addEventListener('click', async () => {
+    $('install').hidden = true;
+    await installPrompt?.prompt(); installPrompt = null;
+  });
+  // Dentro de otra página (un iframe) no se puede instalar ni guardar para usar sin conexión.
+  if (self === top && isSecureContext && 'serviceWorker' in navigator) {
+    navigator.serviceWorker.register('sw.js').catch(err => console.warn('Sin modo sin conexión:', err));
+    const ios = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+    $('iosInstall').hidden = !ios || installed;
+  }
 
   const label = () => { $('sound').textContent = muted ? 'Sonido: no' : 'Sonido: sí'; };
   $('sound').addEventListener('click', toggleSound);
