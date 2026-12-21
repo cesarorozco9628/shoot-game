@@ -471,7 +471,6 @@
       world.fans.forEach((g, i) => { g.position.y = Math.abs(Math.sin(clock * (fx.cheer ? 9 : 2) + i * 2.1)) * (fx.cheer ? 0.45 : 0.06); });
       world.flags.forEach((f, i) => { f.rotation.y = Math.sin(clock * 1.6 + i) * 0.35 + 0.4; });
     }
-    world.arena.update(clock, dt, game.bots.filter(b => b.hp > 0));
     drawActors(dt); world.sparks.update(view === 'paused' ? 0 : dt); drawHud();
     world.renderer.render(world.scene, world.camera);
   }

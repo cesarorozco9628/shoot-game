@@ -194,7 +194,5 @@ const Fighter = (() => {
     root.scale.setScalar(size); root.rotation.order = 'YXZ'; root.visible = false;
     return { group: root, legs, shins, top, cape, arm, shield, head, muzzle, x: 0, z: 0, yaw: 0, stride: 0, lean: 0, tilt: 0, fall: 0, gone: 0, flash: 0, hit: 0 };
   }
-  // El cielo de foto llega después de crear a los luchadores: se cambia el reflejo del metal.
-  function reflect(environment) { if (shared) { shared.metal.envMap = environment; shared.metal.needsUpdate = true; } }
-  return { build, reflect };
+  return { build };
 })();
