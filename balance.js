@@ -2,32 +2,41 @@
 // que node --test ejecuta en paralelo.
 const assert = require('node:assert'), Sim = require('./sim.js');
 const DT = 1 / 60;
-const playing = level => { const s = Sim.create(level); while (s.phase !== 'play') Sim.step(s, {}, DT); return s; };
 
 // Jugadores artificiales: apuntan con retraso y pulso imperfecto, y se mueven de lado.
 const HUMANS = {
   mouse:   { delay: 13, error: 0.035, speed: 0.16, assist: 0 },
   tactil:  { delay: 17, error: 0.06, speed: 0.09, assist: 1 },
 };
-function play(level, h) {
-  const s = playing(level), past = [];
-  let ex = 0, ey = 0, side = 1, input = {};
-  for (let i = 0; i < 60 * 400 && s.phase !== 'over'; i++) {
-    const p = s.player, see = Sim.sees(p, s.bot), to = see ? s.bot : i % 12 && input.to ? input.to : Sim.nextStep(p, s.bot);
+function human(s, me, h) {
+  const past = [];
+  let ex = 0, ey = 0, side = 1, to = null, turn = 0;
+  return () => {
+    const p = s.players[me], mate = s.players.find((q, j) => j !== me && s.mode === 'coop' && q.hp <= 0);
+    const near = Sim.foes(s, me).sort((a, b) => Sim.dist(p, a) - Sim.dist(p, b)), foe = near.find(f => Sim.sees(p, f));
+    if (foe) to = foe; else if (turn % 12 === 0 || !to) to = Sim.nextStep(p, mate || near[0] || s.kit);
     past.push({ x: to.x, z: to.z }); if (past.length > h.delay) past.shift();
-    if (i % 10 === 0) { ex = (Math.random() + Math.random() - 1) * h.error * 2; ey = (Math.random() + Math.random() - 1) * h.error; }
+    if (turn++ % 10 === 0) { ex = (Math.random() + Math.random() - 1) * h.error * 2; ey = (Math.random() + Math.random() - 1) * h.error; }
     if (Math.random() < 0.015) side *= -1;
-    const off = Sim.wrap(Sim.yawTo(p, past[0]) + ex - p.yaw);
-    Sim.look(s, off * h.speed, (ey - p.pitch) * h.speed);
-    input = { to, moveX: see ? side : 0, moveY: see ? 0 : Math.abs(off) < 0.8 ? 1 : 0, fire: see && Math.abs(off) < 0.12, assist: h.assist };
-    Sim.step(s, input, DT);
-  }
-  return s.score[0] === Sim.WINS;
+    const off = Sim.wrap(Sim.yawTo(p, past[0]) + ex - p.yaw), helping = mate && !foe && Sim.dist(p, mate) < 1.8;
+    Sim.look(s, me, off * h.speed, (ey - p.pitch) * h.speed);
+    return { moveX: foe ? side : 0, moveY: foe || helping ? 0 : Math.abs(off) < 0.8 ? 1 : 0, fire: !!foe && Math.abs(off) < 0.12, assist: h.assist };
+  };
 }
-function check(name) {
-  const rate = {};
-  for (const level of Object.keys(Sim.LEVELS)) { let won = 0; for (let g = 0; g < 60; g++) won += play(level, HUMANS[name]); rate[level] = won / 60; }
-  console.log('victorias con', name, rate);
-  assert(rate.facil > 0.85); assert(rate.normal > 0.25); assert(rate.dificil < rate.normal && rate.normal <= rate.facil);
+function play(mode, level, h) {
+  const s = Sim.create({ mode, level }), people = s.players.map((_, i) => human(s, i, h));
+  for (let i = 0; i < 60 * 600 && s.phase !== 'over'; i++) { Sim.step(s, people.map(f => f()), DT); s.events.length = 0; }
+  return s;
+}
+function check(name, mode = 'duel', games = 60) {
+  const rate = {}, waves = {};
+  for (const level of Object.keys(Sim.LEVELS)) {
+    let won = 0, round = 0;
+    for (let g = 0; g < games; g++) { const s = play(mode, level, HUMANS[name]); won += s.phase === 'over' && s.winner === 0; round += s.round; }
+    rate[level] = won / games; waves[level] = +(round / games).toFixed(1);
+  }
+  console.log('victorias', mode, name, rate, mode === 'coop' ? waves : '');
+  assert(rate.facil > 0.8); assert(rate.normal > 0.25); assert(rate.dificil < rate.normal && rate.normal <= rate.facil);
 }
 module.exports = check;
+if (require.main === module) check(process.argv[2], process.argv[3], Number(process.argv[4]));

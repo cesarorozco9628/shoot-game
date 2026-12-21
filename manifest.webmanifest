@@ -2,7 +2,7 @@
   "id": "./",
   "name": "Duelo en la arena",
   "short_name": "Duelo",
-  "description": "Shooter 3D en primera persona contra un robot gladiador.",
+  "description": "Shooter 3D en primera persona contra robots gladiadores, solo o con otra persona.",
   "lang": "es",
   "start_url": "./",
   "scope": "./",

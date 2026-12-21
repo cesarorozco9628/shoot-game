@@ -1,14 +1,17 @@
 // Reglas del juego, sin DOM ni gráficos. El estado es JSON plano.
 // Ejes: x a la derecha, z hacia la cámara. Con yaw = 0 se mira hacia -z.
 const Sim = (() => {
-  const ARENA = 26, BODY = 0.6, WINS = 3, HEAL = 35, KIT_RESPAWN = 14;
-  const EYE = 1.62, CHEST = 1.4, BOT_TOP = 2.5, WALL_TOP = 3.2, MAX_PITCH = 1.1;
+  const ARENA = 26, BODY = 0.6, HEAL = 35, KIT_RESPAWN = 14;
+  const EYE = 1.62, CHEST = 1.4, HUMAN_CHEST = 1.1, BOT_TOP = 2.5, WALL_TOP = 3.2, MAX_PITCH = 1.1;
   const PLAYER = { speed: 8, back: 6, side: 6.5, slowTurn: 0.8, fastTurn: 2.7, turnRamp: 0.35, cooldown: 0.27, bolt: 46, damage: 12 };
   const LEVELS = {
     facil:   { speed: 4.1, turn: 2.6, error: 0.085, react: 0.70, cooldown: 0.95, bolt: 24, damage: 8, lead: 0.5 },
     normal:  { speed: 5.0, turn: 3.6, error: 0.064, react: 0.44, cooldown: 0.70, bolt: 29, damage: 10, lead: 0.66 },
     dificil: { speed: 5.4, turn: 4.2, error: 0.060, react: 0.38, cooldown: 0.60, bolt: 32, damage: 11, lead: 0.75 },
   };
+  const WINS = { duel: 3, pvp: 5 }; // rondas para ganar
+  const COOP = { waves: [2, 3, 3, 4, 5], botHp: 60, cooldown: 2.1, rest: 40, reviveTime: 3, reviveHp: 50, reviveRange: 2.2 };
+  const GATES = [[0, -20], [-9, -19], [9, -19], [-19, -7], [19, -7], [-19, 7], [19, 7], [-9, 19], [9, 19], [0, 21]].map(([x, z]) => ({ x, z }));
   const CHARGE = 0.22; // aviso visible antes de cada disparo del rival
   const PILLARS = [
     ...[[-6, -6], [6, -6], [-6, 6], [6, 6]].map(([x, z]) => ({ x, z, r: 1.1, top: 6.2 })),
@@ -119,22 +122,45 @@ const Sim = (() => {
     return { x: i - ARENA, z: j - ARENA };
   }
 
-  function placeRound(s) {
-    s.player = { x: 0, z: 20, yaw: 0, pitch: 0, hp: 100, cool: 0, turnHeld: 0, vel: 0, side: 0 };
-    s.bot = { x: 0, z: -20, yaw: Math.PI, hp: 100, cool: 1, charge: 0, seen: 0, strafe: Math.random() < 0.5 ? 1 : -1, strafeT: 1, think: 0, step: null, goal: { x: 0, z: 14 }, vx: 0, vz: 0 };
-    s.bolts = []; s.kit = { x: 0, z: 0, wait: 0 };
-    s.phase = 'countdown'; s.t = 2.4;
+  // ---------- Partida ----------
+  // s.players y s.bots son listas; quien tiene hp 0 está caído. s.winner vale 0 si ganan
+  // los jugadores (o el jugador 0 en 1 contra 1) y 1 en el otro caso.
+  const newPlayer = (x, z, yaw) => ({ x, z, yaw, pitch: 0, hp: 100, cool: 0, turnHeld: 0, vel: 0, side: 0, revive: 0, shots: 0, hits: 0 });
+  const newBot = (x, z, hp) => ({
+    x, z, hp, yaw: Math.atan2(x, z), cool: 1, charge: 0, seen: 0, strafe: Math.random() < 0.5 ? 1 : -1, strafeT: 1,
+    think: 0, step: null, goal: { x: 0, z: 14 }, target: 0, retarget: 0, vx: 0, vz: 0,
+  });
+  const alive = list => list.filter(e => e.hp > 0);
+  const foes = (s, i) => alive(s.mode === 'pvp' ? s.players.filter((_, j) => j !== i) : s.bots);
+
+  function spawnPlayers(s, spots) {
+    s.players = spots.map(([x, z, yaw], i) => Object.assign(newPlayer(x, z, yaw), s.players?.[i] && { shots: s.players[i].shots, hits: s.players[i].hits }));
+    s.epoch++;
   }
-  function create(level = 'normal') {
-    const s = { level, score: [0, 0], round: 1, events: [], shots: 0, hits: 0, time: 0 };
+  function placeRound(s) {
+    s.bots = [];
+    if (s.mode === 'pvp') spawnPlayers(s, [[0, 20, 0], [0, -20, Math.PI]]);
+    else if (s.mode === 'duel') { spawnPlayers(s, [[0, 20, 0]]); s.bots = [newBot(0, -20, 100)]; }
+    else {
+      if (s.round === 1) spawnPlayers(s, [[-3, 20, 0], [3, 20, 0]]);
+      else for (const p of s.players) { p.hp = p.hp > 0 ? Math.min(100, p.hp + COOP.rest) : COOP.reviveHp; p.revive = 0; }
+      const room = p => Math.min(...s.players.map(q => dist(p, q)));
+      s.bots = [...GATES].sort((a, b) => room(b) - room(a)).slice(0, COOP.waves[s.round - 1]).map(g => newBot(g.x, g.z, COOP.botHp));
+    }
+    s.bolts = []; s.kit = { x: 0, z: 0, wait: 0 };
+    s.phase = 'countdown'; s.t = s.mode === 'duel' ? 2.4 : 3.4;
+  }
+  function create({ mode = 'duel', level = 'normal', id = 0 } = {}) {
+    const s = { id, mode, level, score: [0, 0], round: 1, epoch: 0, winner: 0, events: [], time: 0 };
     placeRound(s);
     return s;
   }
 
-  function fire(s, who, yaw, pitch, y, speed) {
-    const p = s[who], flat = Math.cos(pitch);
-    s.bolts.push({ x: p.x, y, z: p.z, dx: -Math.sin(yaw) * flat, dy: Math.sin(pitch), dz: -Math.cos(yaw) * flat, speed, who, life: 2.5, age: 0 });
-    s.events.push({ type: 'shot', who, x: p.x, z: p.z });
+  // ---------- Jugadores ----------
+  function fire(s, kind, by, yaw, pitch, y, speed) {
+    const p = (kind === 'player' ? s.players : s.bots)[by], flat = Math.cos(pitch);
+    s.bolts.push({ x: p.x, y, z: p.z, dx: -Math.sin(yaw) * flat, dy: Math.sin(pitch), dz: -Math.cos(yaw) * flat, speed, kind, by, life: 2.5, age: 0 });
+    s.events.push({ type: 'shot', kind, by, x: p.x, z: p.z });
   }
 
   // Velocidad en el mundo: avance (vel) más desplazamiento lateral (side).
@@ -143,24 +169,33 @@ const Sim = (() => {
     return { x: -sin * p.vel + cos * p.side, z: -cos * p.vel - sin * p.side };
   }
 
+  // Entre oleadas del cooperativo se puede seguir caminando.
+  const betweenWaves = s => s.mode === 'coop' && (s.phase === 'countdown' && s.round > 1 || s.phase === 'roundEnd' && s.winner === 0);
+  const canWalk = (s, i) => s.players[i].hp > 0 && (s.phase === 'play' || betweenWaves(s));
+
   // Giro directo de la vista (mouse o dedo), en radianes.
-  function look(s, yaw, pitch) {
-    if (s.phase !== 'play' && s.phase !== 'countdown') return;
-    s.player.yaw = wrap(s.player.yaw + yaw);
-    s.player.pitch = clamp(s.player.pitch + pitch, -MAX_PITCH, MAX_PITCH);
+  function look(s, i, yaw, pitch) {
+    if (s.phase !== 'play' && s.phase !== 'countdown' && !betweenWaves(s)) return;
+    const p = s.players[i];
+    p.yaw = wrap(p.yaw + yaw);
+    p.pitch = clamp(p.pitch + pitch, -MAX_PITCH, MAX_PITCH);
   }
 
-  // Desvío entre la mira y el pecho del rival; null si no está a la vista.
-  function aimOffset(s) {
-    const p = s.player, b = s.bot;
-    if (!sees(p, b)) return null;
-    return { yaw: wrap(yawTo(p, b) - p.yaw), pitch: Math.atan2(CHEST - EYE, dist(p, b)) - p.pitch };
+  // Desvío entre la mira y el enemigo visible más centrado; null si no hay ninguno.
+  function aimOffset(s, i) {
+    const p = s.players[i], chest = s.mode === 'pvp' ? HUMAN_CHEST : CHEST;
+    let best = null;
+    for (const f of foes(s, i)) {
+      const yaw = wrap(yawTo(p, f) - p.yaw);
+      if ((!best || Math.abs(yaw) < Math.abs(best.yaw)) && sees(p, f)) best = { yaw, pitch: Math.atan2(chest - EYE, dist(p, f)) - p.pitch };
+    }
+    return best;
   }
 
   // input: moveX y moveY entre -1 y 1 (derecha y adelante), left y right para girar
   // con teclas, fire, y assist entre 0 y 1 para la ayuda de puntería.
-  function stepPlayer(s, input, dt) {
-    const p = s.player, turn = (input.left ? 1 : 0) - (input.right ? 1 : 0);
+  function walk(s, i, input, dt) {
+    const p = s.players[i], turn = (input.left ? 1 : 0) - (input.right ? 1 : 0);
     // El giro con teclas empieza lento para apuntar fino y acelera al mantenerlas.
     p.turnHeld = turn ? Math.min(PLAYER.turnRamp, p.turnHeld + dt) : 0;
     p.yaw = wrap(p.yaw + turn * dt * (PLAYER.slowTurn + (PLAYER.fastTurn - PLAYER.slowTurn) * p.turnHeld / PLAYER.turnRamp));
@@ -170,20 +205,53 @@ const Sim = (() => {
     const v = velocity(p);
     p.x += v.x * dt; p.z += v.z * dt;
     collide(p);
-    p.cool -= dt;
-    if (input.fire && p.cool <= 0) {
-      p.cool = PLAYER.cooldown; s.shots++;
-      const off = input.assist ? aimOffset(s) : null, near = off && Math.abs(off.yaw) < 0.07 && Math.abs(off.pitch) < 0.16, help = near ? 0.7 * input.assist : 0;
-      fire(s, 'player', p.yaw + (near ? off.yaw * help : 0), p.pitch + (near ? off.pitch * help : 0), EYE, PLAYER.bolt);
-      s.bot.goal = { x: p.x, z: p.z };
-    }
   }
 
-  function stepBot(s, dt) {
-    const b = s.bot, p = s.player, L = LEVELS[s.level], visible = sees(b, p), d = dist(b, p);
+  // Coloca a un jugador que se mueve en otro dispositivo. Ignora datos que no sean números.
+  function place(s, i, m) {
+    const keys = ['x', 'z', 'yaw', 'pitch', 'vel', 'side'], p = s.players[i];
+    if (!p || p.hp <= 0 || !keys.every(k => Number.isFinite(m[k]))) return;
+    for (const k of keys) p[k] = m[k];
+    p.pitch = clamp(p.pitch, -MAX_PITCH, MAX_PITCH); p.vel = clamp(p.vel, -PLAYER.speed, PLAYER.speed); p.side = clamp(p.side, -PLAYER.speed, PLAYER.speed);
+    collide(p);
+  }
+
+  function shoot(s, i, input, dt) {
+    const p = s.players[i];
+    p.cool -= dt;
+    if (!input.fire || p.cool > 0) return;
+    p.cool = PLAYER.cooldown; p.shots++;
+    const off = input.assist ? aimOffset(s, i) : null, near = off && Math.abs(off.yaw) < 0.07 && Math.abs(off.pitch) < 0.16, help = near ? 0.7 * input.assist : 0;
+    fire(s, 'player', i, p.yaw + (near ? off.yaw * help : 0), p.pitch + (near ? off.pitch * help : 0), EYE, PLAYER.bolt);
+    for (const b of s.bots) if (!b.seen) b.goal = { x: p.x, z: p.z };
+  }
+
+  function stepRevive(s, dt) {
+    if (s.mode !== 'coop') return;
+    s.players.forEach((p, i) => {
+      if (p.hp > 0) return;
+      const helped = s.players.some(q => q.hp > 0 && dist(p, q) < COOP.reviveRange);
+      p.revive = clamp(p.revive + (helped ? dt : -dt), 0, COOP.reviveTime);
+      if (p.revive >= COOP.reviveTime) { p.hp = COOP.reviveHp; p.revive = 0; s.events.push({ type: 'revive', by: i, x: p.x, z: p.z }); }
+    });
+  }
+
+  // ---------- Robots ----------
+  function chooseTarget(s, b, dt) {
+    b.retarget -= dt;
+    if (b.retarget > 0 && s.players[b.target].hp > 0) return s.players[b.target];
+    b.retarget = 1;
+    const rank = p => dist(b, p) + (sees(b, p) ? 0 : 100);
+    const best = alive(s.players).sort((p, q) => rank(p) - rank(q))[0];
+    b.target = s.players.indexOf(best);
+    return best;
+  }
+
+  function stepBot(s, index, dt) {
+    const b = s.bots[index], p = chooseTarget(s, b, dt), L = LEVELS[s.level], visible = sees(b, p), d = dist(b, p) || 1e-6;
     b.seen = visible ? b.seen + dt : 0;
     if (visible) b.goal = { x: p.x, z: p.z };
-    const wantsKit = b.hp <= 45 && s.kit.wait <= 0;
+    const wantsKit = s.mode === 'duel' && b.hp <= 45 && s.kit.wait <= 0;
 
     let mx = 0, mz = 0;
     b.strafeT -= dt;
@@ -194,7 +262,7 @@ const Sim = (() => {
       b.think = 0;
     } else {
       b.think -= dt;
-      if (b.think <= 0) {
+      if (b.think <= 0 || !b.step) {
         b.think = 0.25;
         if (!wantsKit && dist(b, b.goal) < 2) b.goal = { x: p.x + (Math.random() - 0.5) * 10, z: p.z + (Math.random() - 0.5) * 10 };
         b.step = nextStep(b, wantsKit ? s.kit : b.goal);
@@ -206,6 +274,11 @@ const Sim = (() => {
     b.vx += (mx * v - b.vx) * k; b.vz += (mz * v - b.vz) * k;
     const ox = b.x, oz = b.z;
     b.x += b.vx * dt; b.z += b.vz * dt;
+    // Los robots no se amontonan.
+    for (const o of s.bots) if (o !== b && o.hp > 0) {
+      const gap = dist(b, o);
+      if (gap < 1.5 && gap > 1e-6) { b.x += (b.x - o.x) / gap * (1.5 - gap) * 0.5; b.z += (b.z - o.z) / gap * (1.5 - gap) * 0.5; }
+    }
     collide(b);
     if (visible && Math.hypot(b.x - ox, b.z - oz) < L.speed * dt * 0.25 && b.strafeT < 0.7) b.strafeT = 0;
 
@@ -215,63 +288,90 @@ const Sim = (() => {
       const lead = d / L.bolt * L.lead, v = velocity(p);
       aim = yawTo(b, { x: p.x + v.x * lead, z: p.z + v.z * lead });
     } else if (m > 0.05) aim = Math.atan2(-mx, -mz);
-    const off = wrap(aim - b.yaw);
+    const off = wrap(aim - b.yaw), rest = s.mode === 'coop' ? COOP.cooldown : 1;
     b.yaw = wrap(b.yaw + clamp(off, -L.turn * dt, L.turn * dt));
     b.cool -= dt;
     if (b.charge > 0) {
       b.charge -= dt;
-      if (b.charge <= 0) { b.charge = 0; b.cool = L.cooldown * (0.8 + Math.random() * 0.5); fire(s, 'bot', b.yaw + (Math.random() + Math.random() - 1) * L.error * 2, 0, CHEST, L.bolt); }
+      if (b.charge <= 0) { b.charge = 0; b.cool = L.cooldown * rest * (0.8 + Math.random() * 0.5); fire(s, 'bot', index, b.yaw + (Math.random() + Math.random() - 1) * L.error * 2, 0, CHEST, L.bolt); }
     } else if (b.seen > L.react && b.cool <= 0 && Math.abs(off) < 0.12) b.charge = CHARGE;
   }
 
+  // ---------- Disparos, botiquín y fases ----------
   function stepBolts(s, dt) {
     for (const o of s.bolts) {
-      const target = o.who === 'player' ? 'bot' : 'player', len = o.speed * dt;
-      const tt = rayColumn(o, s[target], target === 'bot' ? 0.7 : 0.55, target === 'bot' ? BOT_TOP : 1.85);
+      const len = o.speed * dt, targets = o.kind === 'bot' ? alive(s.players) : foes(s, o.by), robots = o.kind === 'player' && s.mode !== 'pvp';
+      let tt = Infinity, victim = null;
+      for (const v of targets) {
+        const t = rayColumn(o, v, robots ? 0.7 : 0.55, robots ? BOT_TOP : 1.9);
+        if (t < tt) { tt = t; victim = v; }
+      }
       const ts = Math.min(rayCover(o, 0.05), o.dy < 0 ? o.y / -o.dy : Infinity), t = Math.min(tt, ts, len);
       o.x += o.dx * t; o.y += o.dy * t; o.z += o.dz * t; o.life -= dt; o.age += dt;
       if (tt <= len && tt < ts) {
-        const v = s[target], damage = target === 'bot' ? PLAYER.damage : LEVELS[s.level].damage;
-        v.hp = Math.max(0, v.hp - damage); o.life = 0;
-        if (target === 'bot') s.hits++;
-        s.events.push({ type: 'hit', who: target, x: o.x, y: o.y, z: o.z, dx: o.dx, dz: o.dz });
-        if (v.hp === 0) { endRound(s, target); return; }
+        o.life = 0;
+        victim.hp = Math.max(0, victim.hp - (o.kind === 'player' ? PLAYER.damage : LEVELS[s.level].damage));
+        if (o.kind === 'player') s.players[o.by].hits++;
+        const kind = robots ? 'bot' : 'player', target = (robots ? s.bots : s.players).indexOf(victim);
+        s.events.push({ type: 'hit', kind, target, by: o.by, from: o.kind, x: o.x, y: o.y, z: o.z, dx: o.dx, dz: o.dz });
+        if (victim.hp === 0) {
+          s.events.push({ type: 'death', kind, target, x: victim.x, z: victim.z });
+          if (kind === 'player') { victim.vel = victim.side = 0; victim.revive = 0; }
+          if (settle(s, kind, target)) return;
+        }
       } else if (ts <= len || Math.hypot(o.x, o.z) > ARENA + Math.max(0, o.y - 3.4) * 1.48) { // las gradas suben en pendiente
-        o.life = 0; s.events.push({ type: 'wall', who: o.who, x: o.x, y: o.y, z: o.z });
+        o.life = 0; s.events.push({ type: 'wall', kind: o.kind, by: o.by, x: o.x, y: o.y, z: o.z });
       }
     }
     s.bolts = s.bolts.filter(o => o.life > 0);
   }
 
-  function endRound(s, loser) {
-    s.score[loser === 'bot' ? 0 : 1]++;
-    s.bolts = []; s.loser = loser; s.phase = 'roundEnd'; s.t = 2.6;
-    s.events.push({ type: 'death', who: loser, x: s[loser].x, z: s[loser].z });
+  // Tras una caída, decide si termina la ronda.
+  function settle(s, kind, target) {
+    if (s.mode === 'pvp') s.winner = 1 - target;
+    else if (kind === 'bot' && !alive(s.bots).length) s.winner = 0;
+    else if (kind === 'player' && !alive(s.players).length) s.winner = 1;
+    else return false;
+    s.score[s.winner]++;
+    s.bolts = []; s.phase = 'roundEnd'; s.t = 2.6;
+    return true;
+  }
+  function finished(s) {
+    if (s.mode === 'coop') return s.winner === 1 || s.round >= COOP.waves.length;
+    return Math.max(...s.score) >= WINS[s.mode];
   }
 
   function stepKit(s, dt) {
     if (s.kit.wait > 0) { s.kit.wait -= dt; return; }
-    for (const who of ['player', 'bot']) if (s[who].hp < 100 && dist(s[who], s.kit) < 1.3) {
-      s[who].hp = Math.min(100, s[who].hp + HEAL); s.kit.wait = KIT_RESPAWN;
-      s.events.push({ type: 'heal', who, x: 0, z: 0 });
+    for (const [kind, list] of [['player', s.players], ['bot', s.mode === 'duel' ? s.bots : []]]) for (const e of list) {
+      if (e.hp <= 0 || e.hp >= 100 || dist(e, s.kit) >= 1.3) continue;
+      e.hp = Math.min(100, e.hp + HEAL); s.kit.wait = KIT_RESPAWN;
+      s.events.push({ type: 'heal', kind, target: list.indexOf(e), x: 0, z: 0 });
       return;
     }
   }
 
-  function step(s, input, dt) {
+  // inputs: una entrada por jugador. Con remote, su posición llega por place().
+  function step(s, inputs, dt) {
     if (s.phase === 'over') return;
+    s.players.forEach((p, i) => { if (!inputs[i]?.remote && canWalk(s, i)) walk(s, i, inputs[i] || {}, dt); });
     if (s.phase !== 'play') {
       s.t -= dt;
       if (s.t > 0) return;
       if (s.phase === 'countdown') { s.phase = 'play'; s.events.push({ type: 'go' }); }
-      else if (Math.max(...s.score) >= WINS) { s.phase = 'over'; s.events.push({ type: 'over' }); }
+      else if (finished(s)) { s.phase = 'over'; s.events.push({ type: 'over' }); }
       else { s.round++; placeRound(s); s.events.push({ type: 'round' }); }
       return;
     }
     s.time += dt;
-    stepPlayer(s, input, dt); stepBot(s, dt); stepKit(s, dt); stepBolts(s, dt);
+    s.players.forEach((p, i) => { if (p.hp > 0) shoot(s, i, inputs[i] || {}, dt); });
+    s.bots.forEach((b, i) => { if (b.hp > 0) stepBot(s, i, dt); });
+    stepRevive(s, dt); stepKit(s, dt); stepBolts(s, dt);
   }
 
-  return { create, step, look, aimOffset, sees, collide, rayCover, nextStep, wrap, yawTo, dist, EYE, ARENA, BODY, WINS, PILLARS, WALLS, LEVELS };
+  return {
+    create, step, look, walk, place, canWalk, aimOffset, alive, foes, sees, collide, rayCover, nextStep, wrap, yawTo, dist,
+    EYE, ARENA, BODY, WINS, COOP, PLAYER, PILLARS, WALLS, LEVELS,
+  };
 })();
 if (typeof module !== 'undefined') module.exports = Sim;

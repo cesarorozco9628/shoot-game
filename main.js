@@ -1,247 +1,248 @@
-// Une reglas (Sim) y gráficos (World): teclado, HUD, sonido y bucle principal.
+// Une reglas (Sim), gráficos (World), controles (Input) y red (Net): pantallas, HUD y bucle principal.
 {
   const $ = id => document.getElementById(id);
-  const STEP = 1 / 120, calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const KEYS = {
-    KeyW: 'up', ArrowUp: 'up', KeyS: 'down', ArrowDown: 'down', KeyA: 'slideLeft', KeyD: 'slideRight',
-    ArrowLeft: 'turnLeft', ArrowRight: 'turnRight', Space: 'fire',
-  };
-  const MOUSE_TURN = 0.0021, TOUCH_TURN = 0.0062, STICK = 52; // radianes por píxel y radio del joystick en píxeles
-  const store = { get(k) { try { return localStorage.getItem(k); } catch { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch { /* sin almacenamiento */ } } };
+  const STEP = 1 / 120, SEND = 1 / 30, calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const { tone, noise } = Sound;
 
-  let world = null, game = Sim.create('normal'), mode = 'menu'; // menu | playing | paused | over
-  let held = {}, spare = 0, last = 0, clock = 0, endedAt = -9;
-  const fx = { recoil: 0, shake: 0, hurt: 0, from: 0, fromYaw: 0, mark: 0, cheer: 0, walk: 0, stride: 0, fall: 0, flash: 0 };
+  let world = null, game = Sim.create(), view = 'menu'; // menu | invited | lobby | playing | paused | over
+  let me = 0;       // qué jugador soy: 0 en solitario o si creé la sala, 1 si entré en ella
+  let link = null;  // partida en línea: { host, mode, level, code, mate, up, matePaused, ... }
+  let invited = null, spare = 0, last = 0, clock = 0, endedAt = -9;
+  const fx = { recoil: 0, shake: 0, hurt: 0, from: 0, fromYaw: 0, mark: 0, cheer: 0, walk: 0, fall: 0, flash: 0, cool: 0 };
 
-  // ---------- Sonido sintetizado ----------
-  let audio = null, muted = store.get('duelo-mudo') === '1';
-  function tone({ from, to, time, type = 'square', gain = 0.12, delay = 0 }) {
-    if (!audio || muted) return;
-    const t = audio.currentTime + delay, o = audio.createOscillator(), g = audio.createGain();
-    o.type = type; o.frequency.setValueAtTime(from, t); o.frequency.exponentialRampToValueAtTime(to, t + time);
-    g.gain.setValueAtTime(gain, t); g.gain.exponentialRampToValueAtTime(0.001, t + time);
-    o.connect(g).connect(audio.destination); o.start(t); o.stop(t + time);
-  }
-  function noise(time, gain, freq) {
-    if (!audio || muted) return;
-    const n = Math.floor(audio.sampleRate * time), b = audio.createBuffer(1, n, audio.sampleRate), d = b.getChannelData(0);
-    for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / n) ** 2;
-    const s = audio.createBufferSource(), f = audio.createBiquadFilter(), g = audio.createGain();
-    s.buffer = b; f.type = 'lowpass'; f.frequency.value = freq; g.gain.value = gain;
-    s.connect(f).connect(g).connect(audio.destination); s.start();
-  }
-  function wakeAudio() {
-    try { audio = audio || new (window.AudioContext || window.webkitAudioContext)(); audio.resume().catch(() => {}); } catch { audio = null; }
-  }
+  const playing = () => view === 'playing';
+  const waiting = () => !!link && (!link.up || link.matePaused);
+  const running = () => playing() && !waiting();
+  const guest = () => !!link && !link.host;
+  const mine = () => game.players[me];
 
   // ---------- Reacciones a lo que ocurre en la partida ----------
+  const isMe = e => e.kind === 'player' && (e.by ?? e.target) === me;
+  const isFriend = o => o.kind === 'player' && (o.by === me || game.mode !== 'pvp');
+  function body(kind, i) {
+    return kind === 'bot' ? world.bots[i] : i === me ? null : game.mode === 'pvp' ? world.rival : world.mate;
+  }
+  function myShot() { fx.recoil = 1; fx.flash = 0.05; tone({ from: 880, to: 190, time: 0.13 }); noise(0.07, 0.12, 3000); }
   const react = {
     shot(e) {
-      if (e.who === 'player') { fx.recoil = 1; fx.flash = 0.05; tone({ from: 880, to: 190, time: 0.13 }); noise(0.07, 0.12, 3000); }
-      else tone({ from: 420, to: 90, time: 0.2, type: 'sawtooth', gain: Math.max(0.03, 0.14 - Sim.dist(e, game.player) * 0.003) });
+      if (isMe(e)) { if (!guest()) myShot(); return; } // el invitado ya lo oyó al pulsar
+      const a = body(e.kind, e.by); if (a) a.flash = 0.1;
+      const far = Sim.dist(e, mine()) * 0.003;
+      if (isFriend(e)) tone({ from: 760, to: 170, time: 0.12, gain: Math.max(0.02, 0.09 - far) });
+      else tone({ from: 420, to: 90, time: 0.2, type: 'sawtooth', gain: Math.max(0.03, 0.14 - far) });
     },
-    wall(e) { world.sparks.burst(e.x, e.y, e.z, e.who === 'player' ? '#8ff8ea' : '#ff8fa3', 8, 3); },
+    wall(e) { world.sparks.burst(e.x, e.y, e.z, isFriend(e) ? '#8ff8ea' : '#ff8fa3', 8, 3); },
     hit(e) {
-      if (e.who === 'bot') {
-        world.sparks.burst(e.x, e.y, e.z, '#ffc65c', 16, 5); fx.mark = 0.14; fx.cheer = Math.max(fx.cheer, 0.5);
-        tone({ from: 1300, to: 1700, time: 0.07, type: 'triangle', gain: 0.2 });
-      } else {
+      if (e.kind === 'player' && e.target === me) {
         fx.hurt = 1; fx.shake = 1; fx.from = 1.1; fx.fromYaw = Math.atan2(e.dx, e.dz);
         tone({ from: 160, to: 45, time: 0.28, type: 'sawtooth', gain: 0.2 }); noise(0.2, 0.3, 700);
+        return;
       }
+      world.sparks.burst(e.x, e.y, e.z, '#ffc65c', 16, 5); fx.cheer = Math.max(fx.cheer, 0.5);
+      if (e.from === 'player' && e.by === me) { fx.mark = 0.14; tone({ from: 1300, to: 1700, time: 0.07, type: 'triangle', gain: 0.2 }); }
     },
-    heal(e) {
-      world.sparks.burst(0, 1, 0, '#fff3dc', 24, 4);
-      if (e.who === 'player') [520, 660, 880].forEach((f, i) => tone({ from: f, to: f * 1.01, time: 0.16, type: 'triangle', delay: i * 0.08, gain: 0.16 }));
-    },
+    heal(e) { world.sparks.burst(0, 1, 0, '#fff3dc', 24, 4); if (isMe(e)) chime([520, 660, 880]); },
+    revive(e) { world.sparks.burst(e.x, 1, e.z, '#ffc65c', 30, 5); chime([440, 660, 880]); },
     death(e) {
-      fx.cheer = 2.6; fx.fall = 0; noise(0.9, 0.4, 900);
-      if (e.who === 'bot') for (const y of [0.7, 1.4, 2]) world.sparks.burst(e.x, y, e.z, ['#ffc65c', '#f0385a', '#fff3dc'][Math.floor(y)], 34, 8);
+      fx.cheer = 2.6; noise(0.9, 0.4, 900);
+      if (e.kind === 'bot' || e.target !== me) for (const y of [0.7, 1.4, 2]) world.sparks.burst(e.x, y, e.z, ['#ffc65c', '#f0385a', '#fff3dc'][Math.floor(y)], e.kind === 'bot' ? 34 : 14, 8);
     },
     go() { tone({ from: 700, to: 720, time: 0.35, type: 'triangle', gain: 0.2 }); },
-    round() { fx.fall = 0; },
     over() { finish(); },
   };
+  const chime = (notes, step = 0.08, time = 0.16) => notes.forEach((f, i) => tone({ from: f, to: f * 1.01, time, type: 'triangle', delay: i * step, gain: 0.17 }));
+  const handle = events => { for (const e of events) react[e.type]?.(e); };
 
   // ---------- Pantallas ----------
-  const level = () => document.querySelector('[name=level]:checked').value;
-  function show(next) {
-    mode = next; releaseAll();
-    if (next !== 'playing' && document.pointerLockElement) { wasLocked = false; document.exitPointerLock(); }
-    $('panel').hidden = next === 'playing'; $('hud').hidden = next === 'menu';
+  const picked = name => document.querySelector(`[name=${name}]:checked`).value;
+  const MENU = {
+    duel: ['Tú contra un robot gladiador. Cúbrete tras las columnas, esquiva sus disparos y gana tres rondas antes que él. El botiquín del centro cura al primero que llegue.', 'Jugar'],
+    coop: ['Tú y otra persona contra cinco oleadas de robots. Si uno cae, el otro lo reanima quedándose a su lado tres segundos.', 'Crear sala'],
+    pvp: ['Tú contra otra persona. Gana quien consiga antes cinco rondas. El botiquín del centro cura al primero que llegue.', 'Crear sala'],
+  };
+  const canPlayOnline = self === top;
+
+  // Cambia de pantalla. leave es el texto del botón de salida; sin él, no se muestra.
+  function show(next, { title, text, play, ready = true, leave = '' } = {}) {
+    view = next; input.release();
+    if (next !== 'playing') input.unlock();
+    $('panel').hidden = next === 'playing'; $('hud').hidden = !['playing', 'paused', 'over'].includes(next);
     document.body.classList.toggle('playing', next === 'playing');
-    $('levels').hidden = next === 'paused'; $('menu').hidden = next !== 'paused';
-    if (next === 'playing') document.activeElement?.blur();
+    if (next === 'playing') { document.activeElement?.blur(); return; }
+    const online = next === 'menu' && picked('mode') !== 'duel';
+    $('modes').hidden = next !== 'menu' || !canPlayOnline;
+    $('levels').hidden = !(next === 'menu' && picked('mode') !== 'pvp' || next === 'over' && !link);
+    $('online').hidden = !(online || next === 'invited'); $('join').hidden = !online;
+    $('lobby').hidden = !(next === 'lobby' && link?.host && link.code && !link.up);
+    $('title').textContent = title; $('text').textContent = text;
+    $('play').hidden = !play; $('play').disabled = !ready; $('play').textContent = play || '';
+    $('menu').hidden = !leave; $('menu').textContent = leave;
   }
+  function toMenu(text) {
+    if (link) { link = null; Net.leave(); }
+    me = 0; invited = null; game = Sim.create({ level: picked('level') });
+    if (location.hash.startsWith('#sala-')) history.replaceState(null, '', location.pathname + location.search);
+    const [about, play] = MENU[picked('mode')];
+    show('menu', { title: typeof text === 'string' ? 'Fin de la sala' : 'Duelo en la arena', text: typeof text === 'string' ? text : about, play });
+  }
+  function toInvited(code) {
+    invited = code;
+    show('invited', { title: 'Te han invitado', text: `Una persona te espera en la sala ${code} para jugar en la arena.`, play: 'Entrar en la sala', leave: 'Ir al menú' });
+  }
+
   function start() {
-    wakeAudio(); lockMouse();
-    if (mode === 'paused') return show('playing');
-    game = Sim.create(level()); store.set('duelo-nivel', game.level); fx.fall = 0;
-    show('playing');
+    Sound.wake();
+    if (view === 'paused') { input.lock(); show('playing'); sync(true); return; }
+    if (view === 'invited') return joinRoom(invited);
+    if (view === 'menu' && picked('mode') !== 'duel') return createRoom();
+    if (link) return link.host && link.up ? newMatch() : undefined;
+    game = Sim.create({ level: picked('level') }); Store.set('duelo-nivel', game.level); spare = 0;
+    input.lock(); show('playing');
   }
   function pause() {
-    if (mode !== 'playing') return;
-    show('paused');
-    $('title').textContent = 'En pausa'; $('text').textContent = `Ronda ${game.round}. Vas ${game.score[0]} a ${game.score[1]}.`; $('play').textContent = 'Seguir jugando';
+    if (!playing()) return;
+    const text = game.mode === 'coop' ? `Oleada ${game.round} de ${Sim.COOP.waves.length}.` : `Ronda ${game.round}. Vas ${game.score[me]} a ${game.score[1 - me]}.`;
+    show('paused', { title: 'En pausa', text: link ? `${text} La partida también se detiene para ${link.mate}.` : text, play: 'Seguir jugando', leave: link ? 'Salir de la sala' : 'Terminar la partida' });
     $('play').focus({ preventScroll: true });
-  }
-  function toMenu() {
-    show('menu');
-    $('title').textContent = 'Duelo en la arena'; $('text').textContent = 'Tú contra un robot gladiador. Cúbrete tras las columnas, esquiva sus disparos y gana tres rondas antes que él. El botiquín del centro cura al primero que llegue.'; $('play').textContent = 'Jugar';
+    sync(true);
   }
   function finish() {
-    const won = game.score[0] > game.score[1], aim = game.shots ? Math.round(game.hits / game.shots * 100) : 0;
-    show('over'); endedAt = clock;
-    $('title').textContent = won ? '¡Victoria!' : 'Has caído';
-    $('text').textContent = `Resultado: ${game.score[0]} a ${game.score[1]}. Acertaste el ${aim} % de tus disparos en ${Math.round(game.time)} segundos de combate.`;
-    $('play').textContent = 'Jugar otra vez';
-    (won ? [523, 659, 784, 1047] : [392, 330, 262, 196]).forEach((f, i) => tone({ from: f, to: f, time: 0.3, type: 'triangle', delay: i * 0.15, gain: 0.18 }));
-  }
-
-  // ---------- Controles ----------
-  const canvas = $('view'), stick = { id: null, x: 0, y: 0, ox: 0, oy: 0 }, fingers = new Map(), firing = new Set();
-  let aimBy = 'mouse', mouseFire = false, cursor = null, hintUntil = 0, wasLocked = false, locked = false;
-
-  function releaseAll() {
-    held = {}; mouseFire = false; cursor = null; stick.id = null; stick.x = stick.y = 0; fingers.clear(); firing.clear();
-    document.querySelectorAll('#touch .on').forEach(b => b.classList.remove('on'));
-    drawStick();
-  }
-  function controls() {
-    return {
-      moveX: (held.slideRight ? 1 : 0) - (held.slideLeft ? 1 : 0) + stick.x,
-      moveY: (held.up ? 1 : 0) - (held.down ? 1 : 0) + stick.y,
-      left: held.turnLeft, right: held.turnRight,
-      fire: held.fire || mouseFire || firing.size > 0,
-      assist: aimBy === 'mouse' ? 0 : 1,
-    };
-  }
-  function turnView(dx, dy, perPixel) {
-    const k = perPixel * sensitivity();
-    Sim.look(game, -dx * k, -dy * k * ($('invert').checked ? -1 : 1));
-  }
-
-  // Ajustes que se recuerdan entre partidas.
-  const sensitivity = () => Number($('sens').value) / 100;
-  const savedSens = Number(store.get('duelo-sensibilidad'));
-  if (savedSens >= 20 && savedSens <= 300) $('sens').value = savedSens;
-  $('invert').checked = store.get('duelo-invertir') === '1';
-  const showSens = () => { $('sensOut').textContent = $('sens').value + ' %'; };
-  $('sens').addEventListener('input', () => { store.set('duelo-sensibilidad', $('sens').value); showSens(); });
-  $('invert').addEventListener('change', () => store.set('duelo-invertir', $('invert').checked ? '1' : '0'));
-  showSens();
-
-  // Teclado
-  function toggleSound() { muted = !muted; store.set('duelo-mudo', muted ? '1' : '0'); label(); }
-  addEventListener('keydown', e => {
-    if (!world || e.ctrlKey || e.metaKey || e.altKey) return;
-    const k = KEYS[e.code];
-    if (mode === 'playing') {
-      if (k) {
-        held[k] = true; e.preventDefault();
-        if (k === 'turnLeft' || k === 'turnRight') aimBy = 'keys';
-      } else if (e.code === 'KeyP' || e.code === 'Escape') { pause(); e.preventDefault(); }
-      else if (e.code === 'KeyM' && !e.repeat) toggleSound();
-    } else if (!e.repeat && (e.code === 'Space' || e.code === 'Enter') && e.target.tagName !== 'BUTTON' && e.target.type !== 'checkbox') {
-      // Margen para que un disparo tardío no se salte el resultado.
-      if (clock - endedAt > 1.2) start();
-      e.preventDefault();
-    }
-  });
-  addEventListener('keyup', e => { const k = KEYS[e.code]; if (k) { held[k] = false; if (mode === 'playing') e.preventDefault(); } });
-  // macOS no avisa al soltar teclas mientras Cmd está pulsada: se sueltan todas.
-  addEventListener('keyup', e => { if (e.key === 'Meta') held = {}; });
-  addEventListener('blur', pause);
-  document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); });
-
-  // Mouse: con el cursor capturado mueve la vista; si el navegador no lo permite,
-  // también la mueve, y al llegar al borde sigue girando.
-  function lockMouse() {
-    if (document.body.classList.contains('touch') || !canvas.requestPointerLock) return;
-    try { canvas.requestPointerLock()?.catch?.(() => {}); } catch { /* queda el mouse libre */ }
-  }
-  document.addEventListener('pointerlockchange', () => {
-    locked = document.pointerLockElement === canvas;
-    document.body.classList.toggle('locked', locked);
-    if (locked) { wasLocked = true; if (mode !== 'playing') document.exitPointerLock(); }
-    else if (wasLocked) { wasLocked = false; pause(); } // Esc libera el cursor
-  });
-  addEventListener('mousemove', e => {
-    if (mode !== 'playing' || document.body.classList.contains('touch')) return;
-    cursor = { x: e.clientX, y: e.clientY };
-    // Algunos navegadores envían saltos enormes aislados: se descartan.
-    if (Math.abs(e.movementX) > 500 || Math.abs(e.movementY) > 500) return;
-    if (e.movementX || e.movementY) aimBy = 'mouse';
-    turnView(e.movementX, e.movementY, MOUSE_TURN);
-  });
-  canvas.addEventListener('mousedown', e => {
-    if (mode !== 'playing' || document.body.classList.contains('touch')) return;
-    e.preventDefault();
-    if (e.button === 0) { mouseFire = true; aimBy = 'mouse'; }
-    if (!locked) lockMouse();
-  });
-  addEventListener('mouseup', e => { if (e.button === 0) mouseFire = false; });
-  document.addEventListener('mouseleave', () => { cursor = null; });
-  document.addEventListener('pointerlockerror', () => { if (mode === 'playing' && !hintUntil) hintUntil = clock + 9; });
-  function turnAtEdge(dt) {
-    if (locked || !cursor || aimBy !== 'mouse') return;
-    const push = (v, size) => { const t = v / size * 2 - 1; return Math.sign(t) * Math.max(0, Math.abs(t) - 0.72) / 0.28; };
-    turnView(push(cursor.x, innerWidth) * 1300 * dt, push(cursor.y, innerHeight) * 500 * dt, MOUSE_TURN);
-  }
-  canvas.addEventListener('contextmenu', e => e.preventDefault());
-
-  // Táctil: el pulgar izquierdo mueve, el derecho mira, y el botón de fuego también mira al arrastrarlo.
-  function drawStick() {
-    const b = $('stick'), on = stick.id !== null;
-    b.classList.toggle('on', on);
-    b.style.left = on ? stick.ox + 'px' : ''; b.style.top = on ? stick.oy + 'px' : '';
-    $('knob').style.transform = `translate(${stick.x * STICK}px,${-stick.y * STICK}px)`;
-  }
-  function moveStick(e) {
-    let dx = (e.clientX - stick.ox) / STICK, dy = (stick.oy - e.clientY) / STICK;
-    const d = Math.hypot(dx, dy);
-    if (d > 1) { dx /= d; dy /= d; }
-    stick.x = d < 0.12 ? 0 : dx; stick.y = d < 0.12 ? 0 : dy;
-    drawStick();
-  }
-  function onTouchArea(el, { down, move, up }) {
-    el.addEventListener('pointerdown', e => {
-      if (mode !== 'playing') return;
-      e.preventDefault(); aimBy = 'touch';
-      try { el.setPointerCapture(e.pointerId); } catch { /* puntero ya liberado */ }
-      down(e);
+    const coop = game.mode === 'coop', won = coop ? game.winner === 0 : game.winner === me, p = mine(), aim = p.shots ? Math.round(p.hits / p.shots * 100) : 0;
+    const result = coop ? (won ? 'Superaron las cinco oleadas.' : `Llegaron a la oleada ${game.round} de ${Sim.COOP.waves.length}.`) : `Resultado: ${game.score[me]} a ${game.score[1 - me]}.`;
+    endedAt = clock;
+    show('over', {
+      title: won ? '¡Victoria!' : 'Has caído', text: `${result} Acertaste el ${aim} % de tus disparos en ${Math.round(game.time)} segundos de combate.`,
+      play: guest() ? `Espera a ${link.mate}` : 'Jugar otra vez', ready: !guest(), leave: link ? 'Salir de la sala' : 'Volver al menú',
     });
-    el.addEventListener('pointermove', e => { if (mode === 'playing') move(e); });
-    for (const n of ['pointerup', 'pointercancel', 'lostpointercapture']) el.addEventListener(n, up);
-    el.addEventListener('contextmenu', e => e.preventDefault());
+    chime(won ? [523, 659, 784, 1047] : [392, 330, 262, 196], 0.15, 0.3);
   }
-  onTouchArea($('moveZone'), {
-    down(e) {
-      if (stick.id !== null) return;
-      stick.id = e.pointerId; stick.ox = Math.max(STICK + 8, e.clientX); stick.oy = Math.min(innerHeight - STICK - 8, e.clientY); moveStick(e);
-    },
-    move(e) { if (e.pointerId === stick.id) moveStick(e); },
-    up(e) { if (e.pointerId === stick.id) { stick.id = null; stick.x = stick.y = 0; drawStick(); } },
-  });
-  const lookDown = e => fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
-  const lookUp = e => fingers.delete(e.pointerId);
-  function lookMove(e) {
-    const f = fingers.get(e.pointerId);
-    if (!f) return;
-    // La mira frena un poco al pasar sobre el rival.
-    const off = Sim.aimOffset(game), slow = off && Math.abs(off.yaw) < 0.09 && Math.abs(off.pitch) < 0.2 ? 0.6 : 1;
-    turnView(e.clientX - f.x, e.clientY - f.y, TOUCH_TURN * slow);
-    f.x = e.clientX; f.y = e.clientY;
+
+  // ---------- Partida en línea ----------
+  // Quien crea la sala calcula la partida y envía su estado. El invitado mueve a su propio
+  // jugador al instante y envía su posición, así que no nota el retraso al caminar o mirar.
+  const myName = () => { const name = Net.cleanName($('name').value || 'Jugador'); Store.set('duelo-nombre', $('name').value.trim()); return name; };
+  const lobbyText = { coop: 'Cooperativo', pvp: '1 contra 1' };
+
+  function createRoom() {
+    link = { host: true, mode: picked('mode'), level: picked('level'), code: '', mate: '', up: false, matePaused: false, sent: 0, seen: 0, timer: 0, events: [], remote: {}, started: false };
+    me = 0; Store.set('duelo-nivel', link.level);
+    show('lobby', { title: 'Creando la sala…', text: 'Un momento.', leave: 'Cancelar' });
+    Net.host(myName(), {
+      room(code) {
+        link.code = code; $('room').textContent = code; $('link').textContent = roomLink();
+        $('share').textContent = canShare() ? 'Enviar invitación' : 'Copiar enlace';
+        show('lobby', { title: 'Sala lista', text: `${lobbyText[link.mode]}. Envía el enlace o dicta este código. Deja esta pantalla abierta hasta que entre.`, leave: 'Cerrar la sala' });
+      },
+      up(mate) {
+        const back = link.started;
+        Object.assign(link, { mate, up: true, matePaused: false, seen: 0 });
+        if (back) { sync(true); return; }
+        chime([520, 780]);
+        show('lobby', { title: `${mate} ya está aquí`, text: `${lobbyText[link.mode]}. Empieza cuando quieras.`, play: 'Empezar', leave: 'Cerrar la sala' });
+      },
+      data(m) {
+        if (m.t !== 'yo' || !(m.n > link.seen)) return;
+        link.seen = m.n; link.matePaused = !!m.paused;
+        if (m.at !== stamp()) return; // aún no sabe que lo hemos recolocado
+        Sim.place(game, 1, m);
+        link.remote = { remote: true, fire: !!m.fire, assist: m.assist ? 1 : 0 };
+      },
+      down() {
+        link.up = false; link.remote = { remote: true };
+        if (!link.started) show('lobby', { title: 'Se cortó la conexión', text: `Esperando a que ${link.mate} vuelva a entrar.`, leave: 'Cerrar la sala' });
+      },
+      gone: closed,
+    });
   }
-  onTouchArea($('lookZone'), { down: lookDown, move: lookMove, up: lookUp });
-  for (const b of [$('fireRight'), $('fireLeft')]) onTouchArea(b, {
-    down(e) { lookDown(e); firing.add(e.pointerId); b.classList.add('on'); },
-    move: lookMove,
-    up(e) { lookUp(e); firing.delete(e.pointerId); b.classList.remove('on'); },
+  function joinRoom(code) {
+    link = { host: false, code, mate: '', up: false, matePaused: false, sent: 0, seen: 0, timer: 0, fired: false };
+    me = 1; Sound.wake(); history.replaceState(null, '', '#sala-' + code); // así, al recargar se puede volver
+    show('lobby', { title: 'Conectando…', text: `Entrando en la sala ${code}.`, leave: 'Cancelar' });
+    Net.join(code, myName(), {
+      absent() { show('lobby', { title: 'Esperando la sala…', text: `La sala ${code} no responde. Quizá quien te invitó aún no volvió al juego: pídele que lo abra. Sigo intentando.`, leave: 'Cancelar' }); },
+      up(mate) {
+        const back = link.game !== undefined;
+        Object.assign(link, { mate, up: true, matePaused: false, seen: 0 });
+        if (back) { sync(true); return; }
+        chime([520, 780]);
+        show('lobby', { title: 'Estás dentro', text: `Esperando a que ${mate} empiece la partida.`, leave: 'Salir de la sala' });
+      },
+      data(m) {
+        if (m.t !== 'partida') return;
+        // Los sucesos se atienden siempre, pero solo cuenta el estado más reciente.
+        if (m.n > link.seen) { link.seen = m.n; link.matePaused = !!m.paused; receive(m.game); }
+        if (link?.game === m.game.id) handle(m.events);
+      },
+      down() { link.up = false; if (link.game === undefined) show('lobby', { title: 'Reconectando…', text: `Se cortó la conexión con ${link.mate}.`, leave: 'Salir de la sala' }); },
+      gone: closed,
+    });
+  }
+  function closed(reason) { link = null; toMenu(reason); }
+
+  const stamp = () => `${game.id}/${game.epoch}`;
+  function newMatch() {
+    game = Sim.create({ mode: link.mode, level: link.level, id: Date.now() });
+    link.started = true; link.events = []; link.remote = { remote: true }; spare = 0;
+    input.lock(); show('playing'); sync(true);
+  }
+  function receive(next) {
+    const fresh = link.game !== next.id, old = game, kept = !fresh && old.epoch === next.epoch ? old.players[1] : null;
+    game = { ...next, events: [] };
+    if (kept) for (const k of ['x', 'z', 'yaw', 'pitch', 'vel', 'side', 'turnHeld']) game.players[1][k] = kept[k];
+    if (fresh) { link.game = next.id; spare = 0; if (next.phase !== 'over') show('playing'); else finish(); }
+  }
+  const round3 = (key, v) => typeof v === 'number' ? Math.round(v * 1000) / 1000 : v;
+  // Envía mi parte: el estado de la partida si la dirijo, o mi jugador si soy el invitado.
+  function sync(now) {
+    if (!link?.up || (link.host ? !link.started : link.game === undefined)) return;
+    if (!now && Net.busy()) return;
+    link.sent++;
+    const paused = view === 'paused';
+    if (link.host) {
+      const { events, ...state } = game;
+      state.bots = state.bots.map(({ x, z, yaw, hp, vx, vz, charge }) => ({ x, z, yaw, hp, vx, vz, charge }));
+      Net.send(JSON.parse(JSON.stringify({ t: 'partida', n: link.sent, paused, game: state, events: link.events }, round3)));
+      link.events = [];
+    } else {
+      const { x, z, yaw, pitch, vel, side } = mine(), c = input.controls();
+      Net.send(JSON.parse(JSON.stringify({ t: 'yo', n: link.sent, paused, at: stamp(), x, z, yaw, pitch, vel, side, fire: running() && (c.fire || link.fired), assist: c.assist }, round3)));
+      link.fired = false;
+    }
+  }
+
+  const roomLink = () => `${location.origin}${location.pathname}#sala-${link.code}`;
+  const canShare = () => !!navigator.share && input.isTouch();
+  $('share').addEventListener('click', async () => {
+    const url = roomLink();
+    try {
+      if (canShare()) await navigator.share({ title: 'Duelo en la arena', text: `Entra a jugar conmigo. Sala ${link.code}`, url });
+      else { await navigator.clipboard.writeText(url); $('share').textContent = 'Enlace copiado'; }
+    } catch (err) { if (err.name !== 'AbortError') $('share').textContent = 'Copia el enlace de abajo'; }
   });
-  const useTouch = on => document.body.classList.toggle('touch', on);
-  useTouch(matchMedia('(pointer: coarse)').matches);
-  addEventListener('pointerdown', e => { if (mode !== 'playing') useTouch(e.pointerType === 'touch'); }, true);
+  $('join').addEventListener('submit', e => {
+    e.preventDefault();
+    const code = Net.readCode($('code').value);
+    if (code) joinRoom(code); else { $('text').textContent = 'El código tiene cinco letras y números, como K7PXM. Revísalo.'; $('code').focus(); }
+  });
+  function readHash() {
+    const code = location.hash.startsWith('#sala-') && Net.readCode(location.hash.slice(6));
+    if (code && canPlayOnline && !link && ['menu', 'invited'].includes(view)) toInvited(code);
+  }
+  addEventListener('hashchange', readHash);
+  // Si quien dirige la partida cierra la página, la sala desaparece. El invitado, en cambio, puede volver.
+  addEventListener('pagehide', () => { if (link?.host) Net.leave(); });
+
+  // ---------- Controles y ajustes ----------
+  const input = createInput({
+    playing, pause, toggleSound,
+    look(yaw, pitch) { if (!waiting()) Sim.look(game, me, yaw, pitch); },
+    aimOffset: () => Sim.aimOffset(game, me),
+    // En línea no se detiene a la otra persona por cambiar de ventana; ocultar la página sí pausa.
+    blur() { if (link) input.release(); else pause(); },
+    // Margen para que un disparo tardío no se salte el resultado.
+    confirm() { if (world && clock - endedAt > 1.2 && !$('play').hidden && !$('play').disabled) start(); },
+  });
+  function toggleSound() { Sound.toggle(); label(); }
   const full = document.documentElement;
   const installed = ['fullscreen', 'standalone'].some(d => matchMedia(`(display-mode: ${d})`).matches) || navigator.standalone === true;
   $('full').hidden = installed || !document.fullscreenEnabled || !full.requestFullscreen;
@@ -267,12 +268,14 @@
     $('iosInstall').hidden = !ios || installed;
   }
 
-  const label = () => { $('sound').textContent = muted ? 'Sonido: no' : 'Sonido: sí'; };
+  const label = () => { $('sound').textContent = Sound.isMuted() ? 'Sonido: no' : 'Sonido: sí'; };
   $('sound').addEventListener('click', toggleSound);
-  $('pause').addEventListener('click', pause); $('play').addEventListener('click', start); $('menu').addEventListener('click', toMenu);
+  $('pause').addEventListener('click', pause); $('play').addEventListener('click', start); $('menu').addEventListener('click', () => toMenu());
+  document.querySelectorAll('[name=mode]').forEach(r => r.addEventListener('change', () => toMenu()));
   label();
-  const saved = store.get('duelo-nivel');
+  const saved = Store.get('duelo-nivel');
   if (Sim.LEVELS[saved]) $('level-' + saved).checked = true;
+  $('name').value = Store.get('duelo-nombre') || '';
 
   // ---------- Dibujo ----------
   function resize() {
@@ -284,42 +287,74 @@
     world.gun.home = Math.min(0.3, 0.12 + c.aspect * 0.11);
   }
 
+  // Mueve un personaje hacia su estado. Los que llegan por la red avanzan suavizados.
+  function drawBody(a, e, dt, smooth) {
+    a.group.visible = true;
+    const k = smooth && Math.hypot(e.x - a.x, e.z - a.z) < 4 ? 1 - Math.exp(-dt * 16) : 1;
+    a.x += (e.x - a.x) * k; a.z += (e.z - a.z) * k; a.yaw += Sim.wrap(e.yaw - a.yaw) * k;
+    const down = e.hp <= 0, speed = running() && !down ? Math.hypot(e.vx ?? e.vel, e.vz ?? e.side) : 0;
+    a.fall = down ? Math.min(1, a.fall + (running() ? dt * 1.8 : 0)) : 0;
+    a.gone = down ? a.gone + (running() ? dt : 0) : 0;
+    a.stride += speed * dt * 2.2; a.flash = Math.max(0, a.flash - dt);
+    a.group.position.set(a.x, 0, a.z); a.group.rotation.y = a.yaw; a.group.rotation.x = a.fall ** 2 * 1.45;
+    a.legs.forEach((l, i) => { l.rotation.x = Math.sin(a.stride + i * Math.PI) * Math.min(0.7, speed * 0.14); });
+    a.top.position.y = 0.95 + Math.abs(Math.sin(a.stride)) * 0.05 + (calm ? 0 : Math.sin(clock * 2) * 0.012);
+    a.muzzle.scale.setScalar(e.charge > 0 || a.flash > 0 ? 2.1 : 0.8);
+  }
+
   function drawActors(dt) {
-    const { bot, kit, bolts, boltMat, gun } = world, b = game.bot, p = game.player, dead = who => game.phase === 'roundEnd' && game.loser === who || game.phase === 'over' && game.loser === who;
-    const speed = Math.hypot(b.vx, b.vz), moving = game.phase === 'play' && mode === 'playing' ? speed : 0;
-    fx.stride += moving * dt * 2.2;
-    bot.group.position.set(b.x, 0, b.z); bot.group.rotation.y = b.yaw;
-    bot.legs.forEach((l, i) => { l.rotation.x = Math.sin(fx.stride + i * Math.PI) * Math.min(0.7, moving * 0.14); });
-    bot.top.position.y = 0.95 + Math.abs(Math.sin(fx.stride)) * 0.05 + (calm ? 0 : Math.sin(clock * 2) * 0.012);
-    bot.muzzle.scale.setScalar(b.charge > 0 ? 2.1 : 0.8);
-    if (game.phase === 'roundEnd' && mode === 'playing') fx.fall = Math.min(1, fx.fall + dt * 1.8);
-    bot.group.rotation.order = 'YXZ'; bot.group.rotation.x = dead('bot') ? fx.fall ** 2 * 1.45 : 0;
-
+    const { bots, mate, rival, tag, kit, bolts, boltMat, gun } = world, p = mine(), cam = world.camera;
+    for (const a of [...bots, mate, rival]) a.group.visible = false;
+    tag.sprite.visible = false; cam.rotation.order = 'YXZ';
     kit.visible = game.kit.wait <= 0; kit.position.set(0, 0.75 + (calm ? 0 : Math.sin(clock * 2.4) * 0.12), 0); kit.rotation.y = clock * (calm ? 0 : 1.1);
-    bolts.forEach((m, i) => {
-      const o = game.bolts[i]; m.visible = !!o && mode !== 'menu';
-      if (!o) return;
-      // Sale de la boca del arma y converge con la línea de tiro.
-      const k = Math.max(0, 1 - o.age * 9), side = 0.35 * k, sx = -o.dz * side, sz = o.dx * side;
-      m.position.set(o.x + sx, o.y - (o.who === 'player' ? 0.24 * k : 0), o.z + sz);
-      m.material = boltMat[o.who]; m.lookAt(m.position.x + o.dx, m.position.y + o.dy, m.position.z + o.dz); m.scale.set(1, 1, 5);
-      if (o.who === 'player' && o.age < 0.055) m.visible = false;
-    });
 
-    const cam = world.camera; cam.rotation.order = 'YXZ'; gun.group.visible = mode !== 'menu' && !dead('player');
-    if (mode === 'menu') {
-      // En el menú la cámara presenta al rival en su pedestal de luz.
-      const a = calm ? 0.5 : 0.5 + Math.sin(clock * 0.22) * 0.35, wide = innerWidth > 560, r = 5.2;
-      const bx = 8, bz = -17; bot.group.position.set(bx, 0, bz); bot.group.rotation.y = Math.PI + 0.45;
-      cam.position.set(bx + Math.sin(a) * r, 1.35, bz + Math.cos(a) * r); cam.lookAt(bx, 1.55, bz);
-      if (wide) cam.rotateY(Math.atan(0.52 * cam.aspect * Math.tan(cam.fov * Math.PI / 360)));
+    if ($('hud').hidden) {
+      // Fuera de la partida, la cámara presenta al rival a la luz del atardecer.
+      const a = calm ? 0.5 : 0.5 + Math.sin(clock * 0.22) * 0.35, x = 8, z = -17, r = 5.2;
+      drawBody(bots[0], { x, z, yaw: Math.PI + 0.45, hp: 100, vx: 0, vz: 0 }, dt);
+      cam.position.set(x + Math.sin(a) * r, 1.35, z + Math.cos(a) * r); cam.lookAt(x, 1.55, z);
+      if (innerWidth > 560) cam.rotateY(Math.atan(0.52 * cam.aspect * Math.tan(cam.fov * Math.PI / 360)));
+      bolts.forEach(m => { m.visible = false; }); gun.group.visible = false;
       return;
     }
-    const fall = dead('player') ? fx.fall ** 2 : 0, jolt = calm ? 0 : fx.shake * 0.02;
-    fx.walk += Math.hypot(p.vel, p.side) * dt * (mode === 'playing' && game.phase === 'play' ? 1.35 : 0);
-    const bob = calm ? 0 : Math.sin(fx.walk) * 0.035 * Math.min(1, Math.hypot(p.vel, p.side) / 5);
-    cam.position.set(p.x, Sim.EYE + bob - fall * 1.2, p.z);
-    cam.rotation.set(p.pitch * (1 - fall) + (Math.random() - 0.5) * jolt, p.yaw + (Math.random() - 0.5) * jolt, fall * 1.1);
+
+    game.bots.forEach((b, i) => {
+      drawBody(bots[i], b, dt, guest());
+      if (bots[i].gone > 2.2 && game.mode === 'coop') bots[i].group.visible = false; // despeja la arena
+    });
+    game.players.forEach((q, i) => {
+      if (i === me) return;
+      const a = body('player', i), pvp = game.mode === 'pvp';
+      drawBody(a, q, dt, true);
+      tag.set(link?.mate || '', pvp ? '#ff8fa3' : '#ffc65c');
+      // Al rival solo se le ve el nombre si no hay un muro en medio; a la pareja, siempre.
+      tag.sprite.material.depthTest = pvp; tag.sprite.visible = true;
+      tag.sprite.position.set(a.x, q.hp > 0 ? 2.35 : 1.1, a.z);
+      // De cerca no tapa la vista y de lejos sigue siendo legible.
+      const near = Math.hypot(a.x - p.x, a.z - p.z), size = Math.min(1, near / 6) * Math.max(1, near / 14);
+      tag.sprite.scale.set(2.4 * size, 0.45 * size, 1);
+    });
+
+    bolts.forEach((m, i) => {
+      const o = game.bolts[i]; m.visible = !!o;
+      if (!o) return;
+      // Sale de la boca del arma y converge con la línea de tiro.
+      const k = Math.max(0, 1 - o.age * 9), side = 0.35 * k, own = o.kind === 'player' && o.by === me;
+      m.position.set(o.x - o.dz * side, o.y - (o.kind === 'player' ? 0.24 * k : 0), o.z + o.dx * side);
+      m.material = isFriend(o) ? boltMat.friend : boltMat.foe;
+      m.lookAt(m.position.x + o.dx, m.position.y + o.dy, m.position.z + o.dz); m.scale.set(1, 1, 5);
+      if (own && o.age < 0.055) m.visible = false;
+    });
+
+    // En cooperativo se puede mirar alrededor mientras se espera la reanimación.
+    const coop = game.mode === 'coop', dead = p.hp <= 0;
+    fx.fall = dead ? Math.min(1, fx.fall + (running() ? dt * 1.8 : 0)) : 0;
+    const fall = fx.fall ** 2, jolt = calm ? 0 : fx.shake * 0.02, pace = Math.hypot(p.vel, p.side);
+    gun.group.visible = !dead;
+    fx.walk += pace * dt * (running() ? 1.35 : 0);
+    const bob = calm ? 0 : Math.sin(fx.walk) * 0.035 * Math.min(1, pace / 5);
+    cam.position.set(p.x, Sim.EYE + bob - fall * (coop ? 0.95 : 1.2), p.z);
+    cam.rotation.set(p.pitch * (coop ? 1 : 1 - fall) + (Math.random() - 0.5) * jolt, p.yaw + (Math.random() - 0.5) * jolt, fall * (coop ? 0.2 : 1.1));
     gun.group.position.set(gun.home + (calm ? 0 : Math.cos(fx.walk / 2) * 0.012), -0.25 + bob * 0.4, -0.72 + fx.recoil * 0.09);
     gun.group.rotation.set(fx.recoil * 0.14, 0.06, 0);
     gun.flash.visible = fx.flash > 0; gun.flash.rotation.z = clock * 40;
@@ -327,7 +362,12 @@
 
   const radar = $('radar').getContext('2d');
   function drawRadar() {
-    const g = radar, p = game.player, k = 120 / Sim.ARENA;
+    const g = radar, p = mine(), k = 120 / Sim.ARENA;
+    // Quien queda fuera del radar se marca en el borde.
+    const dot = (e, fill, size) => {
+      const far = Math.min(1, 140 / (Sim.dist(e, p) * k || 1));
+      g.fillStyle = fill; g.beginPath(); g.arc((p.x + (e.x - p.x) * far) * k, (p.z + (e.z - p.z) * far) * k, size, 0, 7); g.fill();
+    };
     g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, 264, 264); g.translate(132, 132);
     g.fillStyle = '#0a2a33d9'; g.beginPath(); g.arc(0, 0, 130, 0, 7); g.fill();
     g.save(); g.beginPath(); g.arc(0, 0, 126, 0, 7); g.clip();
@@ -337,52 +377,88 @@
     for (const c of Sim.PILLARS) { g.beginPath(); g.arc(c.x * k, c.z * k, c.r * k, 0, 7); g.fill(); }
     for (const w of Sim.WALLS) g.fillRect((w.x - w.w / 2) * k, (w.z - w.d / 2) * k, w.w * k, w.d * k);
     if (game.kit.wait <= 0) { g.fillStyle = '#fff3dc'; g.fillRect(-9, -3, 18, 6); g.fillRect(-3, -9, 6, 18); }
-    // Si el rival queda fuera del radar, se marca en el borde.
-    const far = Math.min(1, 140 / (Sim.dist(game.bot, p) * k || 1)), bx = p.x + (game.bot.x - p.x) * far, bz = p.z + (game.bot.z - p.z) * far;
-    g.fillStyle = '#f0385a'; g.beginPath(); g.arc(bx * k, bz * k, 11, 0, 7); g.fill();
+    for (const f of Sim.foes(game, me)) dot(f, '#f0385a', 11);
+    if (game.mode === 'coop') { const q = game.players[1 - me]; dot(q, '#ffc65c', q.hp > 0 || calm ? 11 : 11 + Math.sin(clock * 8) * 5); }
     g.restore();
     g.fillStyle = '#4fe3d2'; g.beginPath(); g.moveTo(0, -14); g.lineTo(10, 11); g.lineTo(0, 5); g.lineTo(-10, 11); g.fill();
   }
 
+  const put = (id, text) => { if ($(id).textContent !== text) $(id).textContent = text; };
+  function message() {
+    if (!playing()) return '';
+    if (link && !link.up) return `Reconectando con ${link.mate}…`;
+    if (link?.matePaused) return `${link.mate} pausó`;
+    const coop = game.mode === 'coop';
+    if (game.phase === 'countdown') return game.t > 0.9 ? `${coop ? 'Oleada' : 'Ronda'} ${game.round}` : '¡Prepárate!';
+    if (game.phase !== 'roundEnd') return '';
+    if (coop) return game.winner === 0 ? '¡Oleada superada!' : 'Cayeron los dos';
+    return game.winner === me ? '¡Ronda ganada!' : 'Ronda perdida';
+  }
+  const HINTS = {
+    click: 'Haz clic para capturar el mouse.',
+    libre: 'El cursor no se puede capturar aquí. Mueve el mouse para mirar y llévalo al borde para seguir girando.',
+  };
   function drawHud() {
-    if (mode === 'menu') return;
-    $('hpMe').style.width = game.player.hp + '%'; $('hpBot').style.width = game.bot.hp + '%';
-    const score = game.score.join('–'); if ($('score').textContent !== score) $('score').textContent = score;
+    if ($('hud').hidden) return;
+    const p = mine(), coop = game.mode === 'coop', other = game.mode === 'duel' ? game.bots[0] : game.players[1 - me];
+    $('hpMe').style.width = p.hp + '%'; $('hpOther').style.width = other.hp + '%';
+    $('other').classList.toggle('mate', coop);
+    put('nameOther', link ? link.mate : 'Máximo, el robot');
+    put('score', coop ? `${game.round}/${Sim.COOP.waves.length}` : `${game.score[me]}–${game.score[1 - me]}`);
+    const left = Sim.alive(game.bots).length;
+    put('sub', coop ? (left === 1 ? 'Queda 1 robot' : `Quedan ${left} robots`) : '');
     $('aim').classList.toggle('hit', fx.mark > 0);
     $('hurt').style.opacity = Math.max(0, fx.hurt) * 0.85;
-    $('from').style.opacity = Math.min(1, Math.max(0, fx.from)); $('from').style.transform = `rotate(${Sim.wrap(game.player.yaw - fx.fromYaw)}rad)`;
-    let m = '';
-    if (mode === 'playing') {
-      if (game.phase === 'countdown') m = game.t > 0.9 ? `Ronda ${game.round}` : '¡Prepárate!';
-      else if (game.phase === 'roundEnd') m = game.loser === 'bot' ? '¡Ronda ganada!' : 'Ronda perdida';
+    $('from').style.opacity = Math.min(1, Math.max(0, fx.from)); $('from').style.transform = `rotate(${Sim.wrap(p.yaw - fx.fromYaw)}rad)`;
+    put('msg', message());
+    const down = coop && game.phase === 'play' && playing() ? [p, other].find(q => q.hp <= 0) : null;
+    $('help').hidden = !down;
+    if (down) {
+      put('helpText', down === p ? `Has caído. ${link?.mate} puede reanimarte.` : Sim.dist(p, down) < Sim.COOP.reviveRange ? `Reanimando a ${link?.mate}…` : `${link?.mate} cayó. Acércate para reanimarlo.`);
+      $('helpBar').style.width = down.revive / Sim.COOP.reviveTime * 100 + '%';
     }
-    if ($('msg').textContent !== m) $('msg').textContent = m;
-    $('hint').hidden = locked || clock > hintUntil;
+    const hint = playing() ? HINTS[input.hint()] : '';
+    $('hint').hidden = !hint; if (hint) put('hint', hint);
     drawRadar();
   }
 
+  // ---------- Bucle principal ----------
+  function advance(dt) {
+    input.edge(dt); spare += dt;
+    while (spare >= STEP && running()) {
+      spare -= STEP;
+      const c = input.controls();
+      if (guest()) {
+        if (Sim.canWalk(game, me)) Sim.walk(game, me, c, STEP);
+        fx.cool -= STEP;
+        if (c.fire) link.fired = true;
+        if (c.fire && fx.cool <= 0 && game.phase === 'play' && mine().hp > 0) { fx.cool = Sim.PLAYER.cooldown; myShot(); }
+      } else {
+        Sim.step(game, [c, link?.remote], STEP);
+        const events = game.events; game.events = [];
+        if (link) link.events.push(...events);
+        handle(events);
+      }
+    }
+    // Entre dos envíos, el invitado hace avanzar los disparos por su cuenta.
+    if (guest()) for (const o of game.bolts) { const d = o.speed * dt; o.x += o.dx * d; o.y += o.dy * d; o.z += o.dz * d; o.age += dt; }
+  }
   function frame(now) {
     requestAnimationFrame(frame);
     const dt = Math.min(0.1, (now - last) / 1000 || 0); last = now; clock += dt;
-    if (mode === 'playing') {
-      turnAtEdge(dt); spare += dt;
-      while (spare >= STEP && mode === 'playing') {
-        spare -= STEP; Sim.step(game, controls(), STEP);
-        const events = game.events; game.events = [];
-        for (const e of events) react[e.type]?.(e);
-      }
-    }
+    if (running()) advance(dt);
+    if (link) { link.timer += dt; if (link.timer >= SEND) { link.timer %= SEND; sync(); } }
     fx.recoil = Math.max(0, fx.recoil - dt * 8); fx.shake = Math.max(0, fx.shake - dt * 4); fx.hurt = Math.max(0, fx.hurt - dt * 2.2);
     fx.from -= dt; fx.mark -= dt; fx.flash -= dt; fx.cheer = Math.max(0, fx.cheer - dt);
     if (!calm) {
       world.fans.forEach((g, i) => { g.position.y = Math.abs(Math.sin(clock * (fx.cheer ? 9 : 2) + i * 2.1)) * (fx.cheer ? 0.45 : 0.06); });
       world.flags.forEach((f, i) => { f.rotation.y = Math.sin(clock * 1.6 + i) * 0.35 + 0.4; });
     }
-    drawActors(dt); world.sparks.update(mode === 'paused' ? 0 : dt); drawHud();
+    drawActors(dt); world.sparks.update(view === 'paused' ? 0 : dt); drawHud();
     world.renderer.render(world.scene, world.camera);
   }
 
-  // Al republicar la página se recupera la partida, en pausa.
+  // Al republicar la página se recupera la partida en solitario, en pausa.
   function boot(data) {
     try {
       if (!World) throw new Error('three.js no cargó');
@@ -394,11 +470,15 @@
       return;
     }
     resize(); addEventListener('resize', resize);
-    $('play').disabled = false; $('play').textContent = 'Jugar';
-    if (data?.game && data.game.phase !== 'over' && 'pitch' in data.game.player) { game = data.game; $('level-' + game.level).checked = true; mode = 'playing'; pause(); }
+    toMenuOrInvite();
+    if (data?.game?.players && data.game.mode === 'duel' && data.game.phase !== 'over') { game = data.game; $('level-' + game.level).checked = true; view = 'playing'; pause(); }
     requestAnimationFrame(frame);
   }
+  function toMenuOrInvite() {
+    const code = location.hash.startsWith('#sala-') && Net.readCode(location.hash.slice(6));
+    if (code && canPlayOnline) toInvited(code); else toMenu();
+  }
   const hot = window.claude?.hot;
-  hot?.snapshot?.(() => mode === 'playing' || mode === 'paused' ? { game } : {});
+  hot?.snapshot?.(() => !link && (playing() || view === 'paused') ? { game } : {});
   if (hot?.ready) hot.ready(boot); else boot(hot?.data ?? {});
 }

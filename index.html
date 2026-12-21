@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Duelo en la arena</title>
-<meta name="claude:search" content="Juego de disparos 3D en primera persona (FPS) en un coliseo al atardecer. El jugador se enfrenta a un robot gladiador controlado por la computadora: se mueve con WASD, mira con el mouse y dispara con el clic izquierdo; en el teléfono usa un joystick táctil, arrastre para mirar y botones de disparo. Gana quien consiga antes tres rondas; hay tres niveles de dificultad, radar y botiquín. 3D first-person arena shooter, 1 vs 1 against a bot.">
+<meta name="claude:search" content="Juego de disparos 3D en primera persona (FPS) en un coliseo al atardecer. El jugador se enfrenta a un robot gladiador controlado por la computadora: se mueve con WASD, mira con el mouse y dispara con el clic izquierdo; en el teléfono usa un joystick táctil, arrastre para mirar y botones de disparo. También se juega entre dos personas en línea, con un enlace: cooperativo por oleadas o 1 contra 1. 3D first-person arena shooter, against bots, online co-op and PvP.">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0b3b46">
 <meta name="mobile-web-app-capable" content="yes">
@@ -42,6 +42,22 @@ button{font:700 17px Barlow,system-ui,sans-serif;color:inherit;min-height:44px;b
 #hurt{position:absolute;inset:0;opacity:0;background:radial-gradient(closest-side,transparent 55%,#d4143cb8)}
 #from{position:absolute;left:50%;top:50%;width:220px;height:220px;margin:-110px;opacity:0}
 #msg{position:absolute;left:16px;right:16px;top:24%;text-align:center;font-size:clamp(32px,7vw,64px);line-height:1.05;text-shadow:0 4px 0 var(--ink)}
+#sub{margin-top:5px;font-size:15px;font-weight:700;text-align:center;background:#0a2a33cc;border-radius:4px;padding:2px 9px}
+#sub:empty{display:none}
+.mid{display:grid;justify-items:center}
+.rival.mate .bar i{background:var(--gold)}
+#help{position:absolute;left:50%;top:58%;transform:translateX(-50%);width:min(340px,calc(100% - 32px));text-align:center;font-weight:700;background:#0a2a33cc;border-radius:4px;padding:8px 12px}
+#help .bar i{background:var(--gold);transition:none}
+#panel input[type=text]{width:100%;min-height:46px;padding:0 12px;border:2px solid #ffffff4d;border-radius:4px;background:#072a34;color:var(--cream);font:700 17px Barlow,system-ui,sans-serif;user-select:text;-webkit-user-select:text}
+#panel input[type=text]:focus{outline:3px solid var(--gold);outline-offset:1px}
+#online>label{display:block;font-weight:700;margin-bottom:14px}#online>label input{margin-top:6px}
+#join,#invite{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;margin-top:20px}
+#join label{grid-column:1/-1;font-weight:700}
+#code{text-transform:uppercase}
+#join button,#share{padding:0 18px;border-radius:4px;background:var(--cream);color:var(--ink)}
+#share{width:100%;min-height:56px;background:var(--gold);font-size:18px}
+#room{font:400 clamp(40px,9vw,58px)/1 "Bowlby One",Impact,sans-serif;letter-spacing:.06em;margin:0 0 16px;user-select:text;-webkit-user-select:text}
+#link{margin:12px 0 0!important;font-size:15px;overflow-wrap:anywhere;user-select:text;-webkit-user-select:text}
 #hint{position:absolute;left:50%;bottom:16px;transform:translateX(-50%);width:min(380px,calc(100% - 330px));margin:0;padding:9px 14px;background:var(--ink);border-radius:4px;font-size:15px;text-align:center}
 .tools{position:absolute;right:calc(16px + var(--sr));bottom:calc(16px + var(--sb));display:flex;gap:8px;pointer-events:auto}
 .tools button{background:var(--ink);padding:0 14px;border-radius:4px}
@@ -96,7 +112,10 @@ kbd{display:grid;place-items:center;min-width:34px;height:34px;padding:0 9px;bor
 @media(max-height:520px) and (min-width:561px){
   #panel{background:#072a34e0}
   .card{width:min(820px,100%);display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:0 36px;align-items:start}
-  h1{font-size:36px}.card p{margin-bottom:14px}
+  h1{font-size:28px;margin-bottom:8px}.card p{margin-bottom:10px;font-size:15px;line-height:1.35}
+  legend{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
+  fieldset{margin-bottom:10px}#online>label{margin-bottom:10px}
+  #play{position:sticky;bottom:0;z-index:1;min-height:50px}
   .keys{margin-top:14px}
   #from{width:170px;height:170px;margin:-85px}
   #fireLeft{bottom:calc(226px + var(--sb));left:calc(124px + var(--sl))}
@@ -115,13 +134,14 @@ kbd{display:grid;place-items:center;min-width:34px;height:34px;padding:0 9px;bor
   <div id="hurt"></div>
   <svg id="from" viewBox="-110 -110 220 220" aria-hidden="true"><path d="M-34-92A98 98 0 0 1 34-92L26-74A78 78 0 0 0-26-74Z" fill="#f0385a"/></svg>
   <div class="top">
-    <div class="life"><b>Tú</b><div class="bar"><i id="hpMe"></i></div></div>
-    <div id="score">0–0</div>
-    <div class="life rival"><b>Máximo, el robot</b><div class="bar"><i id="hpBot"></i></div></div>
+    <div class="life"><b id="nameMe">Tú</b><div class="bar"><i id="hpMe"></i></div></div>
+    <div class="mid"><div id="score">0–0</div><div id="sub"></div></div>
+    <div class="life rival" id="other"><b id="nameOther">Máximo, el robot</b><div class="bar"><i id="hpOther"></i></div></div>
   </div>
   <svg id="aim" viewBox="-17 -17 34 34" aria-hidden="true"><path d="M-14 0h8M6 0h8M0-14v8M0 6v8"/><path class="mark" d="M-11-11l6 6M11-11l-6 6M-11 11l6-6M11 11l-6-6"/></svg>
   <div id="msg" class="big" role="status"></div>
-  <p id="hint" hidden>El cursor no se puede capturar aquí. Mueve el mouse para mirar y llévalo al borde para seguir girando.</p>
+  <div id="help" hidden><span id="helpText"></span><div class="bar"><i id="helpBar"></i></div></div>
+  <p id="hint" hidden></p>
   <canvas id="radar" width="264" height="264" aria-hidden="true"></canvas>
   <div class="tools"><button id="pause" type="button">Pausa</button></div>
 </div>
@@ -138,6 +158,13 @@ kbd{display:grid;place-items:center;min-width:34px;height:34px;padding:0 9px;bor
     <div>
       <h1 id="title">Duelo en la arena</h1>
       <p id="text">Tú contra un robot gladiador. Cúbrete tras las columnas, esquiva sus disparos y gana tres rondas antes que él. El botiquín del centro cura al primero que llegue.</p>
+      <fieldset id="modes" hidden><legend>Modo de juego</legend>
+        <label><input type="radio" name="mode" id="mode-duel" value="duel" checked><span>Solo</span></label>
+        <label><input type="radio" name="mode" id="mode-coop" value="coop"><span>Cooperativo</span></label>
+        <label><input type="radio" name="mode" id="mode-pvp" value="pvp"><span>1 contra 1</span></label>
+      </fieldset>
+      <div id="lobby" hidden><p id="room"></p><button id="share" type="button">Invitar</button><p id="link"></p></div>
+      <div id="online" hidden><label for="name">Tu nombre<input id="name" type="text" maxlength="12" autocomplete="nickname" spellcheck="false" placeholder="Jugador"></label></div>
       <fieldset id="levels"><legend>Dificultad</legend>
         <label><input type="radio" name="level" id="level-facil" value="facil"><span>Fácil</span></label>
         <label><input type="radio" name="level" id="level-normal" value="normal" checked><span>Normal</span></label>
@@ -145,6 +172,7 @@ kbd{display:grid;place-items:center;min-width:34px;height:34px;padding:0 9px;bor
       </fieldset>
       <button id="play" type="button" disabled>Cargando…</button>
       <button id="menu" type="button" hidden>Terminar la partida</button>
+      <form id="join" hidden><label for="code">¿Te pasaron un código?</label><input id="code" type="text" maxlength="9" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="K7PXM"><button type="submit">Entrar</button></form>
     </div>
     <div>
       <label class="sens" for="sens"><span>Sensibilidad</span><output id="sensOut" for="sens">100 %</output><input id="sens" type="range" min="20" max="300" step="5" value="100"></label>
@@ -170,6 +198,9 @@ kbd{display:grid;place-items:center;min-width:34px;height:34px;padding:0 9px;bor
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script src="sim.js"></script>
 <script src="world.js"></script>
+<script src="sound.js"></script>
+<script src="input.js"></script>
+<script src="net.js"></script>
 <script src="main.js"></script>
 </body>
 </html>

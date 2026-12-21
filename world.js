@@ -144,9 +144,51 @@ const World = (() => {
     }
   }
 
-  // El rival mira hacia -z, igual que la cámara, para compartir el mismo yaw.
-  function robot() {
-    const g = new T.Group(), hull = mat('#7a1f3d', { metalness: 0.45, roughness: 0.4 }), bronze = mat('#ffb84d', { metalness: 0.6, roughness: 0.35 }), dark = mat('#26222e', { metalness: 0.5, roughness: 0.5 }), eye = glow('#ff4a6b');
+  // Une las piezas fijas de un grupo que comparten material: con varios robots en pantalla
+  // reduce mucho lo que la tarjeta gráfica dibuja por separado.
+  function fuse(group, keep = []) {
+    const byMaterial = new Map();
+    for (const m of [...group.children]) {
+      if (!m.isMesh || keep.includes(m)) continue;
+      m.updateMatrix();
+      const geo = (m.geometry.index ? m.geometry.toNonIndexed() : m.geometry.clone()).applyMatrix4(m.matrix);
+      byMaterial.set(m.material, [...(byMaterial.get(m.material) || []), geo]); group.remove(m);
+    }
+    for (const [material, parts] of byMaterial) {
+      const all = new T.BufferGeometry();
+      for (const name of ['position', 'normal']) {
+        const data = new Float32Array(parts.reduce((n, p) => n + p.attributes[name].array.length, 0));
+        let at = 0;
+        for (const p of parts) { data.set(p.attributes[name].array, at); at += p.attributes[name].array.length; }
+        all.setAttribute(name, new T.BufferAttribute(data, 3));
+      }
+      mesh(all, material, 0, 0, 0, group);
+    }
+  }
+
+  // Cartel con el nombre de la otra persona, siempre de cara a la cámara.
+  function nameTag(scene) {
+    const c = document.createElement('canvas'); c.width = 512; c.height = 96;
+    const map = new T.CanvasTexture(c); map.encoding = T.sRGBEncoding;
+    const sprite = new T.Sprite(new T.SpriteMaterial({ map, fog: false, toneMapped: false, transparent: true }));
+    sprite.scale.set(2.4, 0.45, 1); sprite.visible = false; scene.add(sprite);
+    let shown = '';
+    return {
+      sprite,
+      set(text, hex) {
+        if (shown === text + hex) return;
+        shown = text + hex;
+        const g = c.getContext('2d'); g.clearRect(0, 0, 512, 96);
+        g.font = '700 60px Barlow, system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round';
+        g.lineWidth = 14; g.strokeStyle = '#0a2a33'; g.strokeText(text, 256, 50); g.fillStyle = hex; g.fillText(text, 256, 50);
+        map.needsUpdate = true;
+      },
+    };
+  }
+
+  // El personaje mira hacia -z, igual que la cámara, para compartir el mismo yaw.
+  function robot({ hull: hullHex = '#7a1f3d', light = '#ff4a6b', crest = '#f0385a', size = 1 } = {}) {
+    const g = new T.Group(), hull = mat(hullHex, { metalness: 0.45, roughness: 0.4 }), bronze = mat('#ffb84d', { metalness: 0.6, roughness: 0.35 }), dark = mat('#26222e', { metalness: 0.5, roughness: 0.5 }), eye = glow(light);
     const legs = [-0.27, 0.27].map(x => {
       const l = new T.Group(); l.position.set(x, 0.95, 0); g.add(l);
       mesh(cyl(0.15, 0.13, 0.5, 10), dark, 0, -0.22, 0, l); mesh(cyl(0.2, 0.15, 0.45, 10), bronze, 0, -0.62, 0, l); mesh(box(0.3, 0.16, 0.5), dark, 0, -0.87, -0.08, l);
@@ -165,9 +207,12 @@ const World = (() => {
     const head = new T.Group(); head.position.y = 1.12; top.add(head);
     mesh(new T.SphereGeometry(0.32, 20, 14), bronze, 0, 0.08, 0, head); mesh(cyl(0.32, 0.26, 0.3, 16), bronze, 0, -0.08, 0, head);
     mesh(box(0.44, 0.1, 0.12), eye, 0, 0.04, -0.27, head); mesh(box(0.08, 0.36, 0.1), bronze, 0, -0.05, -0.32, head);
-    const plume = mat('#f0385a');
+    const plume = mat(crest);
     for (let i = 0; i < 9; i++) { const a = -0.9 + i * 0.3, p = mesh(box(0.1, 0.32, 0.17), plume, 0, 0.08 + Math.cos(a) * 0.46, Math.sin(a) * 0.46, head); p.rotation.x = a; }
-    return { group: g, legs, top, head, muzzle, eye };
+    for (const l of [...legs, top, head]) fuse(l);
+    fuse(gun, [muzzle]);
+    g.scale.setScalar(size); g.rotation.order = 'YXZ'; g.visible = false;
+    return { group: g, legs, top, muzzle, x: 0, z: 0, yaw: 0, stride: 0, fall: 0, gone: 0, flash: 0 };
   }
 
   function blaster() {
@@ -227,11 +272,15 @@ const World = (() => {
     const scene = new T.Scene(), camera = new T.PerspectiveCamera(70, 1, 0.05, 400);
     scene.fog = new T.Fog(color('#f2a077'), 45, 150); scene.add(camera);
     sky(scene); lights(scene); ground(scene); cover(scene);
-    const flags = stands(scene), fans = crowd(scene), bot = robot(), gun = blaster(), kit = medkit(scene), sparks = particles(scene);
-    scene.add(bot.group); camera.add(gun.group);
-    const boltGeo = new T.SphereGeometry(0.13, 10, 8), boltMat = { player: glow('#5ff5e2'), bot: glow('#ff3d63') }, bolts = [];
-    for (let i = 0; i < 40; i++) { const b = new T.Mesh(boltGeo, boltMat.player); b.visible = false; scene.add(b); bolts.push(b); }
-    return { renderer, scene, camera, flags, fans, bot, gun, kit, sparks, bolts, boltMat };
+    const flags = stands(scene), fans = crowd(scene), gun = blaster(), kit = medkit(scene), sparks = particles(scene);
+    const bots = Array.from({ length: Math.max(...Sim.COOP.waves) }, () => robot());
+    // Las personas son del tamaño de su zona de impacto: 1,9 m.
+    const mate = robot({ hull: '#0f7f83', light: '#5ff5e2', crest: '#4fe3d2', size: 0.76 }), rival = robot({ hull: '#5b2a7a', size: 0.76 }), tag = nameTag(scene);
+    for (const a of [...bots, mate, rival]) scene.add(a.group);
+    camera.add(gun.group);
+    const boltGeo = new T.SphereGeometry(0.13, 10, 8), boltMat = { friend: glow('#5ff5e2'), foe: glow('#ff3d63') }, bolts = [];
+    for (let i = 0; i < 60; i++) { const b = new T.Mesh(boltGeo, boltMat.friend); b.visible = false; scene.add(b); bolts.push(b); }
+    return { renderer, scene, camera, flags, fans, bots, mate, rival, tag, gun, kit, sparks, bolts, boltMat };
   }
   return { build };
 })();
