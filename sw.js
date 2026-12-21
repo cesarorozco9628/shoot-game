@@ -1,7 +1,7 @@
 // Permite abrir el juego sin conexión. Los archivos propios se piden primero a la red,
 // para tener siempre la última versión; los de la CDN llevan versión fija y salen de la caché.
-const CACHE = 'duelo-v3';
-const FILES = ['./', 'manifest.webmanifest', 'sim.js', 'fighter.js', 'world.js', 'sound.js', 'input.js', 'net.js', 'main.js', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-180.png'];
+const CACHE = 'duelo-v5';
+const FILES = ['./', 'manifest.webmanifest', 'sim.js', 'fighter.js', 'arena.js', 'world.js', 'sound.js', 'input.js', 'net.js', 'main.js', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-180.png'];
 const THREE = 'https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js';
 const FONTS = 'https://fonts.googleapis.com/css2?family=Barlow:wght@500;700&family=Bowlby+One&display=swap';
 const CDN = ['cdnjs.cloudflare.com', 'fonts.googleapis.com', 'fonts.gstatic.com'];

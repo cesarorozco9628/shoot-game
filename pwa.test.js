@@ -15,3 +15,8 @@ test('los iconos del manifiesto tienen el tamaño declarado', () => {
     assert.equal(`${png.readUInt32BE(16)}x${png.readUInt32BE(20)}`, sizes);
   }
 });
+
+test('el escenario no descarga imágenes: todo se pinta en código', () => {
+  const arena = fs.readFileSync('arena.js', 'utf8');
+  assert.doesNotMatch(arena, /textures\/|\.(jpe?g|png|webp|hdr)\b|TextureLoader/);
+});
