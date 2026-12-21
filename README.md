@@ -48,7 +48,8 @@ El juego es una PWA. Publicado en una dirección HTTPS, se instala como una apli
 - `sim.js`: reglas, colisiones e IA de los robots, sin dependencias del navegador.
 - `fighter.js`: modelo de los gladiadores.
 - `arena.js`: el coliseo (cielo, luz, suelo, coberturas, muro con portones, palco, gradas, público y polvo), pintado en código.
-- `world.js`: arma, actores y efectos en three.js.
+- `weapon.js`: el arma del jugador (modelo, carga y movimiento).
+- `world.js`: actores y efectos en three.js.
 - `input.js`: teclado, mouse y pantalla táctil.
 - `sound.js`: sonido sintetizado y preferencias guardadas.
 - `net.js`: salas, mensajes y reconexión entre dos dispositivos.

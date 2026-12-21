@@ -8,6 +8,7 @@
   let me = 0;       // qué jugador soy: 0 en solitario o si creé la sala, 1 si entré en ella
   let link = null;  // partida en línea: { host, mode, level, code, mate, up, matePaused, ... }
   let invited = null, spare = 0, last = 0, clock = 0, endedAt = -9;
+  const aim = { state: Weapon.rest(), yaw: 0, pitch: 0, fired: false }; // movimiento del arma
   const fx = { recoil: 0, shake: 0, hurt: 0, from: 0, fromYaw: 0, mark: 0, cheer: 0, walk: 0, fall: 0, flash: 0, cool: 0 };
 
   const playing = () => view === 'playing';
@@ -22,7 +23,7 @@
   function body(kind, i) {
     return kind === 'bot' ? world.bots[i] : i === me ? null : game.mode === 'pvp' ? world.rival : world.mate;
   }
-  function myShot() { fx.recoil = 1; fx.flash = 0.05; tone({ from: 880, to: 190, time: 0.13 }); noise(0.07, 0.12, 3000); }
+  function myShot() { fx.recoil = 1; fx.flash = 0.06; aim.fired = true; tone({ from: 880, to: 190, time: 0.13 }); noise(0.07, 0.12, 3000); }
   const react = {
     shot(e) {
       if (isMe(e)) { if (!guest()) myShot(); return; } // el invitado ya lo oyó al pulsar
@@ -372,9 +373,14 @@
     const bob = calm ? 0 : Math.sin(fx.walk) * 0.035 * Math.min(1, pace / 5);
     cam.position.set(p.x, Sim.EYE + bob - fall * (coop ? 0.95 : 1.2), p.z);
     cam.rotation.set(p.pitch * (coop ? 1 : 1 - fall) + (Math.random() - 0.5) * jolt, p.yaw + (Math.random() - 0.5) * jolt, fall * (coop ? 0.2 : 1.1));
-    gun.group.position.set(gun.home + (calm ? 0 : Math.cos(fx.walk / 2) * 0.012), -0.25 + bob * 0.4, -0.72 + fx.recoil * 0.09);
-    gun.group.rotation.set(fx.recoil * 0.14, 0.06, 0);
-    gun.flash.visible = fx.flash > 0; gun.flash.rotation.z = clock * 40;
+    // El arma se retrasa al girar, se inclina de lado y da el culatazo con rebote.
+    const d = Math.max(dt, 1e-3), turn = Math.atan2(Math.sin(p.yaw - aim.yaw), Math.cos(p.yaw - aim.yaw)) / d;
+    Weapon.pose(aim.state, { fire: aim.fired, turn, pitchTurn: (p.pitch - aim.pitch) / d, side: p.side / Sim.PLAYER.side, calm }, dt);
+    aim.yaw = p.yaw; aim.pitch = p.pitch; aim.fired = false;
+    const w = Weapon.place(aim.state, gun.home, calm);
+    gun.group.position.set(w.x + (calm ? 0 : Math.cos(fx.walk / 2) * 0.012), w.y + bob * 0.4, w.z);
+    gun.group.rotation.set(w.rx, w.ry, w.rz);
+    gun.show(1 - Math.max(0, guest() ? fx.cool : p.cool) / Sim.PLAYER.cooldown, fx.flash > 0, clock * 40);
   }
 
   const radar = $('radar').getContext('2d');

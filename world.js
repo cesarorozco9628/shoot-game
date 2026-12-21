@@ -42,21 +42,6 @@ const World = (() => {
     };
   }
 
-  function blaster() {
-    const g = new T.Group(), shell = mat('#0f7f83', { metalness: 0.4, roughness: 0.35 }), bronze = mat('#ffb84d', { metalness: 0.5, roughness: 0.35 }), dark = mat('#1c2a30', { metalness: 0.4, roughness: 0.5 }), light = glow('#4fe3d2');
-    mesh(box(0.15, 0.17, 0.52), shell, 0, 0, 0, g); mesh(box(0.1, 0.05, 0.42), dark, 0, 0.11, -0.02, g);
-    mesh(cyl(0.05, 0.06, 0.34, 14), dark, 0, 0.01, -0.4, g).rotation.x = Math.PI / 2;
-    for (const z of [-0.3, -0.4, -0.5]) mesh(new T.TorusGeometry(0.068, 0.016, 8, 20), bronze, 0, 0.01, z, g);
-    mesh(cyl(0.035, 0.035, 0.02, 14), light, 0, 0.01, -0.575, g).rotation.x = Math.PI / 2;
-    mesh(box(0.165, 0.035, 0.3), light, 0, 0.03, 0.02, g);
-    const grip = mesh(box(0.09, 0.26, 0.12), dark, 0, -0.18, 0.14, g); grip.rotation.x = 0.3;
-    mesh(new T.SphereGeometry(0.095, 14, 10), mat('#b5472f'), 0.01, -0.17, 0.15, g); mesh(cyl(0.09, 0.13, 0.55, 14), bronze, 0.05, -0.26, 0.42, g).rotation.x = 1.2;
-    const flash = mesh(new T.IcosahedronGeometry(0.11, 0), glow('#c8fff6'), 0, 0.01, -0.66, g); flash.visible = false;
-    g.traverse(o => { o.castShadow = o.receiveShadow = false; });
-    g.scale.setScalar(0.8);
-    return { group: g, flash };
-  }
-
   function medkit(scene) {
     const g = new T.Group(); scene.add(g);
     mesh(box(0.95, 0.65, 0.65), mat('#fff3dc'), 0, 0, 0, g);
@@ -98,7 +83,7 @@ const World = (() => {
     renderer.shadowMap.enabled = true; renderer.shadowMap.type = T.PCFSoftShadowMap;
     const scene = new T.Scene(), camera = new T.PerspectiveCamera(70, 1, 0.05, 400);
     scene.add(camera);
-    const arena = Arena.build(scene, renderer), gun = blaster(), kit = medkit(scene), sparks = particles(scene);
+    const arena = Arena.build(scene, renderer), gun = Weapon.build(arena.environment), kit = medkit(scene), sparks = particles(scene);
     const metal = arena.environment, red = '#d3203f';
     const types = [
       { armor: '#a3183a', trim: '#ffcf70', plain: '#d08b3c', cloth: red, light: '#ff4a6b', crest: 'largo' },   // murmillo de bronce
