@@ -40,5 +40,17 @@ function check(name, mode = 'duel', games = 60, map = 'coliseo') {
   console.log('victorias', map, mode, name, rate, mode === 'coop' ? waves : '');
   assert(rate.facil > 0.8); assert(rate.normal > 0.25); assert(rate.dificil < rate.normal && rate.normal <= rate.facil);
 }
+// Supervivencia no se gana: se mide hasta qué oleada se llega.
+export function endurance(name, games = 40, map = 'coliseo') {
+  const wave = {};
+  for (const level of Object.keys(Sim.LEVELS)) {
+    const reached = Array.from({ length: games }, () => play('survival', level, HUMANS[name], map).round).sort((a, b) => a - b);
+    wave[level] = { media: +(reached.reduce((a, b) => a + b) / games).toFixed(1), min: reached[0], max: reached.at(-1) };
+  }
+  console.log('oleadas', map, name, JSON.stringify(wave));
+  const { facil, normal, dificil } = wave;
+  assert(facil.media > normal.media && normal.media > dificil.media, 'cada dificultad llega menos lejos');
+  assert(dificil.media >= 3, 'difícil deja jugar'); assert(normal.media >= 4.5 && normal.media <= 12); assert(facil.media <= 25, 'fácil también termina');
+}
 export default check;
-if (process.argv[1] === fileURLToPath(import.meta.url)) check(process.argv[2], process.argv[3], Number(process.argv[4]) || undefined, process.argv[5]);
+if (process.argv[1] === fileURLToPath(import.meta.url)) (process.argv[3] === 'survival' ? endurance(process.argv[2], Number(process.argv[4]) || undefined, process.argv[5]) : check(process.argv[2], process.argv[3], Number(process.argv[4]) || undefined, process.argv[5]));

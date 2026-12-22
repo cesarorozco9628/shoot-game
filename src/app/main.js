@@ -30,7 +30,7 @@ setupInstall({ standalone });
 screens.soundLabel(Sound.isMuted());
 screens.restore({ level: Store.get('duelo-nivel'), map: Store.get('duelo-arena'), hour: Store.get('duelo-hora'), name: Store.get('duelo-nombre') });
 screens.listen({
-  play: session.start, menu: () => session.toMenu(), pause: session.pause, sound: toggleSound, share: session.share, mode: () => session.toMenu(),
+  play: session.start, menu: () => session.toMenu(), pause: session.pause, sound: toggleSound, share: session.share, mode: () => session.toMenu(), level: session.levelChanged,
   map(id) { Store.set('duelo-arena', id); session.preview(); },
   hour(id) { Store.set('duelo-hora', id); session.preview(); },
   join(text) { const code = Net.readCode(text); if (code) session.joinRoom(code); return !!code; },

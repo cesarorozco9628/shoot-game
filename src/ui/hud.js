@@ -27,10 +27,10 @@ export function createHud(s, hint) {
     if (!s.inMatch()) return;
     const { game, me, link, fx } = s;
     const p = s.mine(), mode = Modes.of(game), { rescue } = mode;
-    const other = game.players[1 - me] || game.bots[0], mate = game.players.length > 1 && !mode.versus;
-    $('hpMe').style.width = p.hp + '%'; $('hpOther').style.width = other.hp + '%';
-    $('other').classList.toggle('mate', mate);
-    put('nameOther', link ? link.mate : 'Máximo, el robot');
+    const other = game.players[1 - me], mate = other && !mode.versus, rival = mode.rival?.(game) || { name: link?.mate || '', hp: other.hp };
+    $('hpMe').style.width = p.hp + '%'; $('hpOther').style.width = rival.hp + '%';
+    $('other').classList.toggle('mate', !!mate);
+    put('nameOther', rival.name);
     put('score', mode.score(game, me));
     put('sub', mode.left(game));
     $('aim').classList.toggle('hit', fx.mark > 0);

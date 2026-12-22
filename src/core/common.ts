@@ -19,3 +19,8 @@ export function spawnPlayers(s: Game, spots: [number, number, number][]) {
   s.players = spots.map(([x, z, yaw], i) => Object.assign(newPlayer(x, z, yaw), s.players[i] && { shots: s.players[i].shots, hits: s.players[i].hits }));
   s.epoch++;
 }
+// Saca n robots por las puertas más alejadas de los jugadores.
+export function spawnBots(s: Game, n: number, hp: number) {
+  const room = (p: Point) => Math.min(...s.players.map(q => dist(p, q)));
+  s.bots = [...GATES].sort((a, b) => room(b) - room(a)).slice(0, n).map(d => newBot(d.x, d.z, hp));
+}

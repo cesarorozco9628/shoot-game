@@ -6,8 +6,8 @@ import { message } from '../ui/hud.js';
 import { createState } from './state.ts';
 import { createSession } from './session.js';
 
-function player({ choices = {}, hash = '', net = {} } = {}) {
-  const s = createState(), shown = [], saved = {}, sounds = [];
+function player({ choices = {}, hash = '', net = {}, saved = {} } = {}) {
+  const s = createState(), shown = [], sounds = [];
   const picked = { mode: 'duel', level: 'normal', map: 'coliseo', hour: 'atardecer', ...choices };
   const controls = { moveX: 0, moveY: 0, fire: false, assist: 0 };
   s.world = { arena: null, setArena(map, hour) { this.arena = `${map}/${hour}`; }, actor: () => ({}), sparks: { burst() {} } };
@@ -20,7 +20,7 @@ function player({ choices = {}, hash = '', net = {} } = {}) {
     },
     net: { readCode: t => /^[A-Z0-9]{5}$/.test(t) ? t : null, cleanName: n => n, busy: () => false, leave() {}, ...net },
     sound: { tone: t => sounds.push(t), noise() {}, wake() {} },
-    store: { set(k, v) { saved[k] = v; } },
+    store: { get: k => saved[k] ?? null, set(k, v) { saved[k] = v; } },
     address: { room: () => hash, leaveRoom() { hash = ''; }, enterRoom(c) { hash = c; }, roomLink: c => '#' + c, canShare: () => false },
   });
   const run = seconds => { for (let t = 0; t < seconds; t += 1 / 60) session.tick(1 / 60); };
@@ -104,4 +104,29 @@ test('en línea: si uno sale, el otro vuelve al menú y sabe por qué', () => {
   guest.session.toMenu();
   assert.equal(host.s.view, 'menu'); assert.equal(host.s.link, null);
   assert.deepEqual([host.screen().title, host.screen().text], ['Fin de la sala', 'Ana salió de la sala.']);
+});
+
+test('supervivencia: el récord se guarda por dificultad y solo si mejora', () => {
+  const p = player({ choices: { mode: 'survival', level: 'facil' }, saved: { 'duelo-record-survival-facil': '3', 'duelo-record-survival-dificil': '9' } });
+  const last = wave => { p.s.game.round = wave; p.s.game.bots.forEach(b => { b.hp = 5; }); p.s.game.phase = 'roundEnd'; p.s.game.winner = 1; p.s.game.t = 0; p.run(0.1); };
+  p.session.toMenu(); assert.match(p.screen().text, /Tu récord en fácil: 3 robots\./);
+  p.session.start(); assert.equal(p.s.game.mode, 'survival');
+  last(2); assert.equal(p.screen().title, 'Has caído'); assert.match(p.screen().text, /Derribaste 1 robot .*oleada 2.*Tu récord en fácil: 3 robots/);
+  assert.equal(p.saved['duelo-record-survival-facil'], '3');
+  p.session.start(); last(4); assert.equal(p.screen().title, '¡Nuevo récord!'); assert.equal(p.saved['duelo-record-survival-facil'], '4');
+  assert.equal(p.saved['duelo-record-survival-dificil'], '9');
+  p.picked.level = 'dificil'; p.session.toMenu(); assert.match(p.screen().text, /difícil: 9 robots/);
+});
+
+test('supervivencia: pausar guarda la marca, y al caer sigue siendo récord', () => {
+  const p = player({ choices: { mode: 'survival' } }); p.session.toMenu(); assert.doesNotMatch(p.screen().text, /récord/);
+  p.session.start(); p.s.game.round = 3; p.session.pause(); assert.equal(p.saved['duelo-record-survival-normal'], '2');
+  p.session.start(); Object.assign(p.s.game, { phase: 'roundEnd', winner: 1, t: 0 }); p.run(0.1);
+  assert.equal(p.screen().title, '¡Nuevo récord!');
+});
+
+test('los demás modos no guardan récord, y uno estropeado cuenta como cero', () => {
+  const p = player({ saved: { 'duelo-record-survival-normal': 'abc' } }); p.session.toMenu(); p.session.start(); p.s.game.round = 3; p.session.pause(); p.session.toMenu();
+  assert(!Object.keys(p.saved).some(k => k.startsWith('duelo-record-duel')));
+  p.picked.mode = 'survival'; p.session.toMenu(); assert.doesNotMatch(p.screen().text, /récord/);
 });

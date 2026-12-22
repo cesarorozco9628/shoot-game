@@ -293,7 +293,7 @@ export const Sim = (() => {
     b.cool -= dt;
     if (b.charge > 0) {
       b.charge -= dt;
-      if (b.charge <= 0) { b.charge = 0; b.cool = L.cooldown * Modes.of(s).botRest * (0.8 + Math.random() * 0.5); fire(s, 'bot', index, b.yaw + (Math.random() + Math.random() - 1) * L.error * 2, 0, CHEST, L.bolt); }
+      if (b.charge <= 0) { b.charge = 0; b.cool = L.cooldown * Modes.of(s).botRest(s) * (0.8 + Math.random() * 0.5); fire(s, 'bot', index, b.yaw + (Math.random() + Math.random() - 1) * L.error * 2, 0, CHEST, L.bolt); }
     } else if (b.seen > L.react && b.cool <= 0 && Math.abs(off) < 0.12) b.charge = CHARGE;
   }
 

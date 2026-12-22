@@ -7,8 +7,8 @@ export function createScreens(s) {
   const picked = name => document.querySelector(`[name=${name}]:checked`).value;
   const pick = (select, value) => { if ([...select.options].some(o => o.value === value)) select.value = value; };
   const mode = () => Modes.get(picked('mode'));
-  // Un botón por modo; el primero viene elegido.
-  $('modes').append(...Modes.LIST.map(({ id, name }, i) => {
+  // Un botón por modo; el primero viene elegido. Sin conexión posible, solo los que se juegan a solas.
+  $('modes').append(...Modes.LIST.filter(m => s.canPlayOnline || !m.online).map(({ id, name }, i) => {
     const label = document.createElement('label'), input = document.createElement('input'), text = document.createElement('span');
     Object.assign(input, { type: 'radio', name: 'mode', id: 'mode-' + id, value: id, checked: i === 0, defaultChecked: i === 0 });
     text.textContent = name; label.append(input, text);
@@ -30,7 +30,7 @@ export function createScreens(s) {
       document.body.classList.toggle('playing', next === 'playing');
       if (next === 'playing') { document.activeElement?.blur(); return; }
       const online = next === 'menu' && mode().online;
-      $('modes').hidden = next !== 'menu' || !s.canPlayOnline;
+      $('modes').hidden = next !== 'menu';
       $('levels').hidden = !(next === 'menu' && mode().levels || next === 'over' && !link);
       $('place').hidden = !(next === 'menu' || next === 'over' && !link);
       $('online').hidden = !(online || next === 'invited'); $('join').hidden = !online;
@@ -46,10 +46,11 @@ export function createScreens(s) {
     focusPlay() { $('play').focus({ preventScroll: true }); },
     fail(text) { $('play').textContent = 'No disponible'; $('text').textContent = text; },
 
-    // on: { play(), menu(), pause(), sound(), share(), mode(), map(id), hour(id), join(texto) → si el código vale }
+    // on: { play(), menu(), pause(), sound(), share(), mode(), level(), map(id), hour(id), join(texto) → si el código vale }
     listen(on) {
       for (const id of ['play', 'menu', 'pause', 'sound', 'share']) $(id).addEventListener('click', () => on[id]());
       document.querySelectorAll('[name=mode]').forEach(r => r.addEventListener('change', () => on.mode()));
+      document.querySelectorAll('[name=level]').forEach(r => r.addEventListener('change', () => on.level()));
       $('arena').addEventListener('change', () => on.map($('arena').value));
       $('hora').addEventListener('change', () => on.hour($('hora').value));
       $('join').addEventListener('submit', e => {

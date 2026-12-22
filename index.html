@@ -67,6 +67,7 @@ button{font:700 17px Barlow,system-ui,sans-serif;color:inherit;min-height:44px;b
 h1{font-size:clamp(38px,7vw,60px);line-height:1;margin:0 0 14px;text-wrap:balance}
 .card p{margin:0 0 20px;max-width:40ch}
 fieldset{border:0;padding:0;margin:0 0 18px;display:flex;gap:8px}
+#modes{display:grid;grid-template-columns:1fr 1fr}
 legend{padding:0;margin-bottom:8px;font-weight:700}
 fieldset label{flex:1;position:relative;cursor:pointer}
 fieldset input{position:absolute;opacity:0;inset:0;width:100%;height:100%;cursor:pointer}
@@ -117,7 +118,8 @@ kbd{display:grid;place-items:center;min-width:34px;height:34px;padding:0 9px;bor
   .card{width:min(820px,100%);display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:0 36px;align-items:start}
   h1{font-size:28px;margin-bottom:8px}.card p{margin-bottom:10px;font-size:15px;line-height:1.35}
   legend{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
-  fieldset,.pick{margin-bottom:10px}#online>label{margin-bottom:10px}
+  fieldset,.pick{margin-bottom:8px}#online>label{margin-bottom:10px}#modes{gap:6px 8px}
+  fieldset span,.pick select{min-height:40px}.pick label{gap:0;font-size:0}.pick select{font-size:16px}
   #play{position:sticky;bottom:0;z-index:1;min-height:50px}
   .keys{margin-top:14px}
   #from{width:170px;height:170px;margin:-85px}

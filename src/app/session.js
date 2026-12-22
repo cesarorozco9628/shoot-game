@@ -7,9 +7,10 @@ import { createEffects } from './effects.js';
 import { createOnline } from './online.ts';
 
 const STEP = 1 / 120;
+const LEVEL = { facil: 'fácil', normal: 'normal', dificil: 'difícil' };
 
 export function createSession({ s, input, screens, net, sound, store, address }) {
-  let spare = 0, endedAt = -9;
+  let spare = 0, endedAt = -9, best = 0; // best: el récord que había al empezar la partida
   const effects = createEffects({ s, sound, over: finish });
   const online = createOnline({
     s, net, input, screens, address, effects,
@@ -24,19 +25,35 @@ export function createSession({ s, input, screens, net, sound, store, address })
   // Pone una partida en marcha en su arena; fresh si no es continuación de la anterior.
   function load(game, fresh = true) {
     s.game = game; s.world.setArena(game.map, game.hour);
-    if (fresh) spare = 0;
+    if (fresh) { spare = 0; best = record(game.mode, game.level); }
+  }
+
+  // ---------- Récords, por modo y dificultad ----------
+  const recordKey = (mode, level) => `duelo-record-${mode}-${level}`;
+  const record = (mode, level) => Math.max(0, Math.floor(Number(store.get(recordKey(mode, level)))) || 0);
+  function recordText(mode, level) {
+    const kept = Modes.get(mode).record, n = kept ? record(mode, level) : 0;
+    return n ? ` Tu récord en ${LEVEL[level]}: ${kept.text(n)}.` : '';
+  }
+  // Se guarda al caer, al pausar y al salir, para no perderlo si se cierra el juego. Dice si mejora el que había.
+  function keepRecord() {
+    const { game } = s, points = Modes.of(game).record?.points(game) || 0;
+    if (points > record(game.mode, game.level)) store.set(recordKey(game.mode, game.level), String(points));
+    return points > best;
   }
   // «Al azar» y «automática» se deciden al crear la partida.
   const create = ({ map, hour, ...rest }) => Sim.create({ ...rest, map: Maps.resolve(map), hour: Light.resolve(hour) });
-  function solo() { const { level, map, hour } = screens.choices(); return create({ level, map, hour }); }
+  // Un modo en línea necesita sala: mientras tanto, detrás del menú va un duelo.
+  function solo() { const { mode, ...rest } = screens.choices(); return create({ ...rest, mode: Modes.get(mode).online ? 'duel' : mode }); }
   function myName() { const typed = screens.name(); store.set('duelo-nombre', typed.trim()); return net.cleanName(typed || 'Jugador'); }
 
   // reason: por qué se cerró la sala, si se cerró.
   function toMenu(reason) {
-    online.leave();
+    keepRecord(); online.leave();
     s.me = 0; s.invited = null; load(solo());
+    const about = screens.about(), { mode, level } = screens.choices();
     address.leaveRoom();
-    show('menu', { ...screens.about(), ...(reason ? { title: 'Fin de la sala', text: reason } : {}) });
+    show('menu', { ...about, text: about.text + recordText(mode, level), ...(reason ? { title: 'Fin de la sala', text: reason } : {}) });
   }
   function toInvited(code) {
     s.invited = code;
@@ -66,6 +83,7 @@ export function createSession({ s, input, screens, net, sound, store, address })
   }
   function pause() {
     if (!s.playing()) return;
+    keepRecord();
     const { game, me, link } = s;
     const text = Modes.of(game).progress(game, me);
     show('paused', { title: 'En pausa', text: link ? `${text} La partida también se detiene para ${link.mate}.` : text, play: 'Seguir jugando', leave: link ? 'Salir de la sala' : 'Terminar la partida' });
@@ -74,13 +92,13 @@ export function createSession({ s, input, screens, net, sound, store, address })
   }
   function finish() {
     const { game, me, link } = s;
-    const mode = Modes.of(game), won = mode.won(game, me), p = s.mine(), aim = p.shots ? Math.round(p.hits / p.shots * 100) : 0;
+    const mode = Modes.of(game), won = mode.won(game, me), beaten = keepRecord(), p = s.mine(), aim = p.shots ? Math.round(p.hits / p.shots * 100) : 0;
     endedAt = s.clock;
     show('over', {
-      title: won ? '¡Victoria!' : 'Has caído', text: `${mode.result(game, me)} Acertaste el ${aim} % de tus disparos en ${Math.round(game.time)} segundos de combate.`,
+      title: won ? '¡Victoria!' : beaten ? '¡Nuevo récord!' : 'Has caído', text: `${mode.result(game, me)}${beaten ? '' : recordText(game.mode, game.level)} Acertaste el ${aim} % de tus disparos en ${Math.round(game.time)} segundos de combate.`,
       play: s.guest() ? `Espera a ${link.mate}` : 'Jugar otra vez', ready: !s.guest(), leave: link ? 'Salir de la sala' : 'Volver al menú',
     });
-    effects.chime(won ? [523, 659, 784, 1047] : [392, 330, 262, 196], 0.15, 0.3);
+    effects.chime(won || beaten ? [523, 659, 784, 1047] : [392, 330, 262, 196], 0.15, 0.3);
   }
 
   function advance(dt) {
@@ -107,7 +125,10 @@ export function createSession({ s, input, screens, net, sound, store, address })
 
   return {
     start, pause, toMenu, toMenuOrInvite, joinRoom,
-    share: online.share, closing: online.closing,
+    share: online.share,
+    closing() { keepRecord(); online.closing(); },
+    // El récord que enseña el menú depende de la dificultad.
+    levelChanged() { if (s.view === 'menu') toMenu(); },
     tick(dt) {
       s.clock += dt;
       if (s.running()) advance(dt);

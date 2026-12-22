@@ -71,18 +71,20 @@ export interface Mode {
   versus: boolean;            // los jugadores son rivales; si no, compañeros contra los robots
   robots: number;             // cuántos robots puede haber a la vez
   botsHeal: boolean;          // los robots usan el botiquín
-  botRest: number;            // por cuánto se multiplica la espera entre disparos de los robots
   clearDead: boolean;         // los robots caídos desaparecen, para despejar la arena
   countdown: number;          // segundos antes de cada ronda
   rescue: { time: number; hp: number; range: number } | null; // si un compañero puede reanimar al caído
+  record: { points(g: Game): number; text(points: number): string } | null; // qué marca se guarda, si se guarda
 
   // Reglas (g: partida, me: qué jugador soy)
   place(g: Game): void;               // coloca a jugadores y robots al empezar una ronda
   finished(g: Game): boolean;         // si la ronda que acaba de terminar es la última
   roams(g: Game): boolean;            // si se puede caminar fuera del combate
+  botRest(g: Game): number;           // por cuánto se multiplica la espera entre disparos de los robots
   won(g: Game, me: number): boolean;  // si gané la partida o la ronda
 
   // Textos en pantalla
+  rival: ((g: Game) => { name: string; hp: number }) | null; // la barra de enfrente; null si es la otra persona
   score(g: Game, me: number): string;
   left(g: Game): string;
   starting(g: Game): string;

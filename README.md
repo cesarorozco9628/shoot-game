@@ -1,6 +1,6 @@
 # shoot-game
 
-**Duelo en la arena**: shooter 3D en primera persona en un coliseo. Se juega solo contra un robot gladiador, o entre dos personas en línea.
+**Duelo en la arena**: shooter 3D en primera persona en un coliseo. Se juega a solas contra robots gladiadores, o entre dos personas en línea.
 
 ## Cómo jugar
 
@@ -25,6 +25,11 @@ Las tipografías se cargan desde Google Fonts y la conexión en línea usa PeerJ
 
 También se puede jugar con las flechas: ↑ ↓ para avanzar y ← → para girar.
 
+## Jugar a solas
+
+- **Duelo:** contra un robot; gana quien consiga antes tres rondas.
+- **Supervivencia:** oleadas de robots que no terminan y son cada vez más duras. Entre oleadas se recupera algo de vida. El récord de robots derribados se guarda en el dispositivo, uno por dificultad.
+
 ## Jugar con otra persona
 
 - **Cooperativo:** los dos contra cinco oleadas de robots. Si uno cae, el otro lo reanima quedándose a su lado tres segundos.
@@ -40,7 +45,7 @@ Los dispositivos se conectan directamente entre sí por WebRTC; el servicio púb
 
 ## Instalar en el teléfono
 
-El juego es una PWA. Publicado en una dirección HTTPS, se instala como una aplicación y el modo solo funciona sin conexión:
+El juego es una PWA. Publicado en una dirección HTTPS, se instala como una aplicación y los modos a solas funcionan sin conexión:
 
 - **Android (Chrome):** botón «Instalar el juego» del menú.
 - **iPhone y iPad:** menú Compartir del navegador y «Agregar a inicio».
