@@ -1,6 +1,6 @@
 // Modelos y escenario en three.js. Solo construye objetos: no conoce las reglas.
 import * as THREE from 'three';
-import { Sim } from '../core/sim.js';
+import { Modes } from '../core/modes/index.js';
 import { Maps } from '../content/maps.js';
 import { Light } from '../content/light.js';
 import { Fighter } from './fighter.js';
@@ -97,7 +97,7 @@ export const World = (() => {
       { armor: '#7d1230', trim: '#e0a04a', plain: '#9aa3b2', cloth: red, light: '#ff4a6b', crest: 'ancho' },   // centurión de acero
       { armor: '#3b3440', trim: '#ffb84d', plain: '#8a3b2a', cloth: '#ff6a2b', light: '#ff4a6b', crest: 'plumas' }, // tracio de hierro oscuro
     ];
-    const bots = Array.from({ length: Math.max(...Sim.COOP.waves) }, (_, i) => Fighter.build(metal, types[i % types.length]));
+    const bots = Array.from({ length: Modes.maxRobots }, (_, i) => Fighter.build(metal, types[i % types.length]));
     // Las personas son del tamaño de su zona de impacto: 1,9 m.
     const mate = Fighter.build(metal, { armor: '#0b8f8c', trim: '#ffcf70', plain: '#c9d3d6', cloth: '#25c9b8', light: '#5ff5e2', crest: 'largo' }, 0.76);
     const rival = Fighter.build(metal, { armor: '#6a2aa0', trim: '#ffcf70', plain: '#b9bcc9', cloth: '#a13be0', light: '#ff4a6b', crest: 'ancho' }, 0.76), tag = nameTag(scene);
@@ -107,7 +107,7 @@ export const World = (() => {
     for (let i = 0; i < 60; i++) { const b = new T.Mesh(boltGeo, boltMat.friend); b.visible = false; scene.add(b); bolts.push(b); }
     const world = { renderer, scene, camera, arena, flags: arena.flags, fans: arena.fans, bots, mate, rival, tag, gun, kit, sparks, bolts, boltMat };
     // El personaje de un robot o de otro jugador; de mí (me) solo se ve el arma.
-    world.actor = (kind, i, me, mode) => kind === 'bot' ? bots[i] : i === me ? null : mode === 'pvp' ? rival : mate;
+    world.actor = (kind, i, me, versus) => kind === 'bot' ? bots[i] : i === me ? null : versus ? rival : mate;
     // Cambia de arena o de hora: rehace el escenario y pasa los reflejos nuevos al metal.
     world.setArena = (map, hour) => {
       const old = world.arena;

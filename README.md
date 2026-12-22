@@ -52,11 +52,13 @@ El código está en `src/`, en capas. Cada capa solo puede importar las que se i
 | Capa | Qué contiene | Puede importar |
 |---|---|---|
 | `content/` | Datos: `maps.js` (arenas: cobertura, botiquín y tema) y `light.js` (horas del día) | nada |
-| `core/` | `sim.js`: reglas, colisiones e IA de los robots, sin navegador ni dibujo | `content` |
+| `core/` | `sim.js` (reglas, colisiones e IA de los robots) y `modes/` (un archivo por modo de juego), sin navegador ni dibujo | `content` |
 | `render/` | three.js: `arena.js` (escenario pintado en código), `fighter.js` (gladiadores), `weapon.js` (arma), `world.js` (actores y efectos), `actors.js` (cómo se mueve un personaje) y `view.js` (cámara y cada cuadro) | `core`, `content` |
 | `platform/` | Navegador: `input.js` (controles), `sound.js`, `storage.js` (preferencias), `net.js` (salas y reconexión), `address.js` (enlace de la sala), `install.js` (instalación y pantalla completa) y `sw.js` (uso sin conexión) | `core`, `content` |
 | `ui/` | `screens.js` (menú, sala, pausa y resultado), `hud.js` y `radar.js` | `core`, `content` |
 | `app/` | `state.js` (estado compartido), `session.js` (qué partida hay y paso entre pantallas), `online.js` (partida en línea), `effects.js` (sonido y efectos) y `main.js` (une todo y mueve el bucle) | todas |
+
+Para añadir un modo de juego, crea su archivo en `src/core/modes/` y ponlo en la lista de `index.js`, que explica qué debe tener. El menú, las reglas, el HUD y el dibujo lo leen de ahí.
 
 Fuera de `src/`:
 

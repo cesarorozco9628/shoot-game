@@ -1,16 +1,19 @@
 // El panel: menú, sala, pausa y resultado. Enseña lo que le dicen y avisa de lo que se pulsa.
 import { Sim } from '../core/sim.js';
+import { Modes } from '../core/modes/index.js';
 
 const $ = id => document.getElementById(id);
-const MENU = {
-  duel: ['Tú contra un robot gladiador. Cúbrete tras las columnas, esquiva sus disparos y gana tres rondas antes que él. El botiquín cura al primero que llegue.', 'Jugar'],
-  coop: ['Tú y otra persona contra cinco oleadas de robots. Si uno cae, el otro lo reanima quedándose a su lado tres segundos.', 'Crear sala'],
-  pvp: ['Tú contra otra persona. Gana quien consiga antes cinco rondas. El botiquín cura al primero que llegue.', 'Crear sala'],
-};
-
 export function createScreens(s) {
   const picked = name => document.querySelector(`[name=${name}]:checked`).value;
   const pick = (select, value) => { if ([...select.options].some(o => o.value === value)) select.value = value; };
+  const mode = () => Modes.get(picked('mode'));
+  // Un botón por modo; el primero viene elegido.
+  $('modes').append(...Modes.LIST.map(({ id, name }, i) => {
+    const label = document.createElement('label'), input = document.createElement('input'), text = document.createElement('span');
+    Object.assign(input, { type: 'radio', name: 'mode', id: 'mode-' + id, value: id, checked: i === 0, defaultChecked: i === 0 });
+    text.textContent = name; label.append(input, text);
+    return label;
+  }));
   const setLevel = level => { if (Sim.LEVELS[level]) $('level-' + level).checked = true; };
 
   return {
@@ -18,7 +21,7 @@ export function createScreens(s) {
     choices: () => ({ mode: picked('mode'), level: picked('level'), map: $('arena').value, hour: $('hora').value }),
     name: () => $('name').value,
     restore({ level, map, hour, name }) { setLevel(level); pick($('arena'), map); pick($('hora'), hour); $('name').value = name || ''; },
-    about() { const [text, play] = MENU[picked('mode')]; return { title: 'Duelo en la arena', text, play }; },
+    about: () => ({ title: 'Duelo en la arena', text: mode().about, play: mode().online ? 'Crear sala' : 'Jugar' }),
 
     // Cambia de pantalla. leave es el texto del botón de salida; sin él, no se muestra.
     show(next, { title, text, play, ready = true, leave = '' } = {}) {
@@ -26,9 +29,9 @@ export function createScreens(s) {
       $('panel').hidden = next === 'playing'; $('hud').hidden = !s.inMatch();
       document.body.classList.toggle('playing', next === 'playing');
       if (next === 'playing') { document.activeElement?.blur(); return; }
-      const online = next === 'menu' && picked('mode') !== 'duel';
+      const online = next === 'menu' && mode().online;
       $('modes').hidden = next !== 'menu' || !s.canPlayOnline;
-      $('levels').hidden = !(next === 'menu' && picked('mode') !== 'pvp' || next === 'over' && !link);
+      $('levels').hidden = !(next === 'menu' && mode().levels || next === 'over' && !link);
       $('place').hidden = !(next === 'menu' || next === 'over' && !link);
       $('online').hidden = !(online || next === 'invited'); $('join').hidden = !online;
       $('lobby').hidden = !(next === 'lobby' && link?.host && link.code && !link.up);

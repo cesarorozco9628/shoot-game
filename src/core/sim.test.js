@@ -2,6 +2,7 @@
 import { test } from 'vitest';
 import assert from 'node:assert';
 import { Sim } from './sim.js';
+import { coop } from './modes/coop.js';
 const DT = 1 / 60;
 const playing = level => { const s = Sim.create({ level }); while (s.phase !== 'play') Sim.step(s, [{}], DT); return s; };
 
@@ -69,7 +70,7 @@ test('el rival encuentra y derrota a un jugador inmóvil, y la partida termina',
     let t = 0;
     while (s.phase !== 'over' && t < 240) { Sim.step(s, [{}], DT); t += DT; }
     console.log(level, 'derrota al jugador inmóvil en', t.toFixed(0), 's');
-    assert.equal(s.phase, 'over'); assert.equal(s.score[1], Sim.WINS.duel);
+    assert.equal(s.phase, 'over'); assert.equal(s.score[1], 3);
   }
 });
 
@@ -147,7 +148,7 @@ test('cooperativo: reanimar exige quedarse cerca tres segundos', () => {
   run(s, 4, hold); assert.equal(s.players[1].hp, 0);
   Object.assign(s.players[0], { x: 2, z: 20 });
   run(s, 2.5, hold); assert.equal(s.players[1].hp, 0);
-  run(s, 1, hold); assert.equal(s.players[1].hp, Sim.COOP.reviveHp);
+  run(s, 1, hold); assert.equal(s.players[1].hp, coop.rescue.hp);
 });
 
 test('cooperativo: las oleadas avanzan, levantan al caído y al final se gana', () => {
@@ -161,7 +162,7 @@ test('cooperativo: las oleadas avanzan, levantan al caído y al final se gana', 
     }
     Sim.step(s, [{ fire: true }, {}], DT);
   }
-  assert.deepEqual(sizes, Sim.COOP.waves); assert.equal(s.phase, 'over'); assert.equal(s.winner, 0);
+  assert.deepEqual(sizes, coop.waves); assert.equal(s.phase, 'over'); assert.equal(s.winner, 0);
 });
 
 test('cooperativo: si caen los dos, termina la partida', () => {

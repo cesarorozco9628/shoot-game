@@ -1,5 +1,6 @@
 // La sesión de juego: qué partida hay en marcha, en qué pantalla estamos y cómo se pasa de una a otra.
 import { Sim } from '../core/sim.js';
+import { Modes } from '../core/modes/index.js';
 import { Maps } from '../content/maps.js';
 import { Light } from '../content/light.js';
 import { createEffects } from './effects.js';
@@ -51,7 +52,7 @@ export function createSession({ s, input, screens, net, sound, store, address })
     if (s.view === 'paused') { input.lock(); show('playing'); online.sync(true); return; }
     if (s.view === 'invited') return joinRoom(s.invited);
     const chosen = screens.choices();
-    if (s.view === 'menu' && chosen.mode !== 'duel') { store.set('duelo-nivel', chosen.level); return online.create(chosen, myName()); }
+    if (s.view === 'menu' && Modes.get(chosen.mode).online) { store.set('duelo-nivel', chosen.level); return online.create(chosen, myName()); }
     if (s.link) return s.link.host && s.link.up ? newMatch() : undefined;
     load(solo()); store.set('duelo-nivel', s.game.level);
     input.lock(); show('playing');
@@ -66,18 +67,17 @@ export function createSession({ s, input, screens, net, sound, store, address })
   function pause() {
     if (!s.playing()) return;
     const { game, me, link } = s;
-    const text = game.mode === 'coop' ? `Oleada ${game.round} de ${Sim.COOP.waves.length}.` : `Ronda ${game.round}. Vas ${game.score[me]} a ${game.score[1 - me]}.`;
+    const text = Modes.of(game).progress(game, me);
     show('paused', { title: 'En pausa', text: link ? `${text} La partida también se detiene para ${link.mate}.` : text, play: 'Seguir jugando', leave: link ? 'Salir de la sala' : 'Terminar la partida' });
     screens.focusPlay();
     online.sync(true);
   }
   function finish() {
     const { game, me, link } = s;
-    const coop = game.mode === 'coop', won = coop ? game.winner === 0 : game.winner === me, p = s.mine(), aim = p.shots ? Math.round(p.hits / p.shots * 100) : 0;
-    const result = coop ? (won ? 'Superaron las cinco oleadas.' : `Llegaron a la oleada ${game.round} de ${Sim.COOP.waves.length}.`) : `Resultado: ${game.score[me]} a ${game.score[1 - me]}.`;
+    const mode = Modes.of(game), won = mode.won(game, me), p = s.mine(), aim = p.shots ? Math.round(p.hits / p.shots * 100) : 0;
     endedAt = s.clock;
     show('over', {
-      title: won ? '¡Victoria!' : 'Has caído', text: `${result} Acertaste el ${aim} % de tus disparos en ${Math.round(game.time)} segundos de combate.`,
+      title: won ? '¡Victoria!' : 'Has caído', text: `${mode.result(game, me)} Acertaste el ${aim} % de tus disparos en ${Math.round(game.time)} segundos de combate.`,
       play: s.guest() ? `Espera a ${link.mate}` : 'Jugar otra vez', ready: !s.guest(), leave: link ? 'Salir de la sala' : 'Volver al menú',
     });
     effects.chime(won ? [523, 659, 784, 1047] : [392, 330, 262, 196], 0.15, 0.3);
@@ -126,7 +126,7 @@ export function createSession({ s, input, screens, net, sound, store, address })
     },
     // Al republicar la página se recupera la partida en solitario, en pausa.
     restore(game) {
-      if (!game?.players || game.mode !== 'duel' || game.phase === 'over') return;
+      if (!game?.players || !Modes.has(game.mode) || Modes.of(game).online || game.phase === 'over') return;
       load({ map: 'coliseo', hour: 'atardecer', ...game }); screens.setLevel(game.level);
       s.view = 'playing'; pause();
     },

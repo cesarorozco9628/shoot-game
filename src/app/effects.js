@@ -1,10 +1,11 @@
 // Reacciones a lo que ocurre en la partida: sonido, chispas y efectos en pantalla.
 import { Sim } from '../core/sim.js';
+import { Modes } from '../core/modes/index.js';
 
 export function createEffects({ s, sound, over }) {
   const { fx } = s, { tone, noise } = sound;
   const isMe = e => e.kind === 'player' && (e.by ?? e.target) === s.me;
-  const body = (kind, i) => s.world.actor(kind, i, s.me, s.game.mode);
+  const body = (kind, i) => s.world.actor(kind, i, s.me, Modes.of(s.game).versus);
   const chime = (notes, step = 0.08, time = 0.16) => notes.forEach((f, i) => tone({ from: f, to: f * 1.01, time, type: 'triangle', delay: i * step, gain: 0.17 }));
   function myShot() { fx.flash = 0.06; fx.fired = true; tone({ from: 880, to: 190, time: 0.13 }); noise(0.07, 0.12, 3000); }
 

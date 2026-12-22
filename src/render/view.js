@@ -1,5 +1,6 @@
 // Dibuja cada cuadro: cámara, personajes, disparos, arma y ambiente de la arena.
 import { Sim } from '../core/sim.js';
+import { Modes } from '../core/modes/index.js';
 import { Weapon } from './weapon.js';
 import { drawBody } from './actors.js';
 
@@ -17,7 +18,7 @@ export function createView(s) {
   }
 
   function drawActors(dt) {
-    const { world, game, me, link, clock, calm, fx } = s, pose = { calm, clock, running: s.running() };
+    const { world, game, me, link, clock, calm, fx } = s, pose = { calm, clock, running: s.running() }, { versus, rescue, clearDead } = Modes.of(game);
     const { bots, mate, rival, tag, kit, bolts, boltMat, gun } = world, p = s.mine(), cam = world.camera;
     for (const a of [...bots, mate, rival]) a.group.visible = false;
     tag.sprite.visible = false; cam.rotation.order = 'YXZ';
@@ -35,15 +36,15 @@ export function createView(s) {
 
     game.bots.forEach((b, i) => {
       drawBody(bots[i], b, dt, pose, s.guest());
-      if (bots[i].gone > 2.2 && game.mode === 'coop') bots[i].group.visible = false; // despeja la arena
+      if (bots[i].gone > 2.2 && clearDead) bots[i].group.visible = false; // despeja la arena
     });
     game.players.forEach((q, i) => {
       if (i === me) return;
-      const a = world.actor('player', i, me, game.mode), pvp = game.mode === 'pvp';
+      const a = world.actor('player', i, me, versus);
       drawBody(a, q, dt, pose, true);
-      tag.set(link?.mate || '', pvp ? '#ff8fa3' : '#ffc65c');
+      tag.set(link?.mate || '', versus ? '#ff8fa3' : '#ffc65c');
       // Al rival solo se le ve el nombre si no hay un muro en medio; a la pareja, siempre.
-      tag.sprite.material.depthTest = pvp; tag.sprite.visible = true;
+      tag.sprite.material.depthTest = versus; tag.sprite.visible = true;
       tag.sprite.position.set(a.x, q.hp > 0 ? 2.35 : 1.1, a.z);
       // De cerca no tapa la vista y de lejos sigue siendo legible.
       const near = Math.hypot(a.x - p.x, a.z - p.z), size = Math.min(1, near / 6) * Math.max(1, near / 14);
@@ -61,15 +62,15 @@ export function createView(s) {
       if (own && o.age < 0.055) m.visible = false;
     });
 
-    // En cooperativo se puede mirar alrededor mientras se espera la reanimación.
-    const coop = game.mode === 'coop', dead = p.hp <= 0;
+    // Si te pueden reanimar, se puede mirar alrededor mientras se espera la reanimación.
+    const dead = p.hp <= 0;
     fallen = dead ? Math.min(1, fallen + (s.running() ? dt * 1.8 : 0)) : 0;
     const fall = fallen ** 2, jolt = calm ? 0 : fx.shake * 0.02, pace = Math.hypot(p.vel, p.side);
     gun.group.visible = !dead;
     walk += pace * dt * (s.running() ? 1.35 : 0);
     const bob = calm ? 0 : Math.sin(walk) * 0.035 * Math.min(1, pace / 5);
-    cam.position.set(p.x, Sim.EYE + bob - fall * (coop ? 0.95 : 1.2), p.z);
-    cam.rotation.set(p.pitch * (coop ? 1 : 1 - fall) + (Math.random() - 0.5) * jolt, p.yaw + (Math.random() - 0.5) * jolt, fall * (coop ? 0.2 : 1.1));
+    cam.position.set(p.x, Sim.EYE + bob - fall * (rescue ? 0.95 : 1.2), p.z);
+    cam.rotation.set(p.pitch * (rescue ? 1 : 1 - fall) + (Math.random() - 0.5) * jolt, p.yaw + (Math.random() - 0.5) * jolt, fall * (rescue ? 0.2 : 1.1));
     // El arma se retrasa al girar, se inclina de lado y da el culatazo con rebote.
     const d = Math.max(dt, 1e-3), turn = Math.atan2(Math.sin(p.yaw - aim.yaw), Math.cos(p.yaw - aim.yaw)) / d;
     Weapon.pose(aim.state, { fire: fx.fired, turn, pitchTurn: (p.pitch - aim.pitch) / d, side: p.side / Sim.PLAYER.side, calm }, dt);

@@ -41,9 +41,8 @@ src/
 - `render`, `ui` y `platform` leen el estado de `core`, pero `core` nunca los importa.
 - Las reglas se comprueban en `tests/layers.test.js`, sin dependencias añadidas.
 
-**Cada modo de juego es un objeto con la misma interfaz:**
-`{ create, foes, roundOver, winner, hud }`.
-Para añadir un modo basta con añadir un archivo en `core/modes/`.
+**Cada modo de juego es un objeto con la misma forma,** descrita en `core/modes/index.js`: sus datos, sus reglas de ronda y sus textos.
+Para añadir un modo basta con añadir un archivo en `core/modes/` y ponerlo en la lista.
 
 ## Opciones consideradas
 
@@ -119,7 +118,7 @@ Solo hace falta para más de 2 jugadores, emparejamiento con desconocidos o prot
 1. [x] Añadir Vite, `package.json` y `netlify.toml`, cambiar los scripts globales por `import`/`export` sin tocar la lógica, y pasar las pruebas a Vitest.
 2. [x] Mover los archivos a la estructura de capas y añadir la prueba de dependencias.
 3. [x] Dividir `main.js` en `app/` (estado, sesión, en línea y efectos), `ui/` (pantallas, HUD y radar), `render/view` y `platform/` (dirección e instalación).
-4. [ ] Sacar los modos a `core/modes/` y quitar las condiciones `mode === …`.
+4. [x] Sacar los modos a `core/modes/` y quitar las condiciones `mode === …`.
 5. [ ] Cambiar `sw.js` por `vite-plugin-pwa`.
 6. [ ] Pasar a TypeScript, empezando por `core` (estado y mensajes de red).
 7. [ ] Actualizar three.js a la versión actual y revisar el aspecto con fotos.

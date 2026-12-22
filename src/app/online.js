@@ -1,9 +1,9 @@
 // Partida en línea. Quien crea la sala calcula la partida y envía su estado. El invitado mueve a
 // su propio jugador al instante y envía su posición, así que no nota el retraso al caminar o mirar.
 import { Sim } from '../core/sim.js';
+import { Modes } from '../core/modes/index.js';
 
 const SEND = 1 / 30;
-const MODES = { coop: 'Cooperativo', pvp: '1 contra 1' };
 const OWN = ['x', 'z', 'yaw', 'pitch', 'vel', 'side', 'turnHeld']; // lo que el invitado decide sobre sí mismo
 const round3 = (key, v) => typeof v === 'number' ? Math.round(v * 1000) / 1000 : v;
 const compact = message => JSON.parse(JSON.stringify(message, round3));
@@ -24,14 +24,15 @@ export function createOnline({ s, net, input, screens, address, effects, game })
 
   function create({ mode, level, map, hour }, name) {
     const link = s.link = line({ host: true, mode, level, map, hour, events: [], remote: {}, started: false });
+    const { name: title } = Modes.get(mode);
     s.me = 0;
     game.show('lobby', { title: 'Creando la sala…', text: 'Un momento.', leave: 'Cancelar' });
     net.host(name, {
       room(code) {
         link.code = code; screens.room(code, address.roomLink(code), address.canShare(input.isTouch()) ? 'Enviar invitación' : 'Copiar enlace');
-        game.show('lobby', { title: 'Sala lista', text: `${MODES[mode]}. Envía el enlace o dicta este código. Deja esta pantalla abierta hasta que entre.`, leave: 'Cerrar la sala' });
+        game.show('lobby', { title: 'Sala lista', text: `${title}. Envía el enlace o dicta este código. Deja esta pantalla abierta hasta que entre.`, leave: 'Cerrar la sala' });
       },
-      up(mate) { connected(mate, link.started, { title: `${mate} ya está aquí`, text: `${MODES[mode]}. Empieza cuando quieras.`, play: 'Empezar', leave: 'Cerrar la sala' }); },
+      up(mate) { connected(mate, link.started, { title: `${mate} ya está aquí`, text: `${title}. Empieza cuando quieras.`, play: 'Empezar', leave: 'Cerrar la sala' }); },
       data(m) {
         if (m.t !== 'yo' || !(m.n > link.seen)) return;
         link.seen = m.n; link.matePaused = !!m.paused;

@@ -1,5 +1,6 @@
 // Estado compartido por la sesión, el dibujo y el HUD. Solo datos y preguntas sobre ellos.
 import { Sim } from '../core/sim.js';
+import { Modes } from '../core/modes/index.js';
 
 export function createState({ calm = false, canPlayOnline = true } = {}) {
   const s = {
@@ -19,7 +20,7 @@ export function createState({ calm = false, canPlayOnline = true } = {}) {
     running: () => s.playing() && !s.waiting(),
     guest: () => !!s.link && !s.link.host,
     mine: () => s.game.players[s.me],
-    isFriend: o => o.kind === 'player' && (o.by === s.me || s.game.mode !== 'pvp'),
+    isFriend: o => o.kind === 'player' && (o.by === s.me || !Modes.of(s.game).versus),
   };
   return s;
 }

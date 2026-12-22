@@ -1,5 +1,6 @@
 // El radar: la arena vista desde arriba, girada hacia donde miro.
 import { Sim } from '../core/sim.js';
+import { Modes } from '../core/modes/index.js';
 
 export function createRadar(canvas) {
   const g = canvas.getContext('2d');
@@ -21,7 +22,7 @@ export function createRadar(canvas) {
     for (const w of L.walls) g.fillRect((w.x - w.w / 2) * k, (w.z - w.d / 2) * k, w.w * k, w.d * k);
     if (game.kit.wait <= 0) { const x = game.kit.x * k, z = game.kit.z * k; g.fillStyle = '#fff3dc'; g.fillRect(x - 9, z - 3, 18, 6); g.fillRect(x - 3, z - 9, 6, 18); }
     for (const f of Sim.foes(game, me)) dot(f, '#f0385a', 11);
-    if (game.mode === 'coop') { const q = game.players[1 - me]; dot(q, '#ffc65c', q.hp > 0 || calm ? 11 : 11 + Math.sin(clock * 8) * 5); }
+    if (!Modes.of(game).versus) for (const q of game.players) if (q !== p) dot(q, '#ffc65c', q.hp > 0 || calm ? 11 : 11 + Math.sin(clock * 8) * 5);
     g.restore();
     g.fillStyle = '#4fe3d2'; g.beginPath(); g.moveTo(0, -14); g.lineTo(10, 11); g.lineTo(0, 5); g.lineTo(-10, 11); g.fill();
   };

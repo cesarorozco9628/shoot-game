@@ -1,6 +1,8 @@
 // Reglas del juego, sin DOM ni gráficos. El estado es JSON plano.
 // Ejes: x a la derecha, z hacia la cámara. Con yaw = 0 se mira hacia -z.
 import { Maps } from '../content/maps.js';
+import { GATES, alive, clamp, dist, wrap, yawTo } from './common.js';
+import { Modes } from './modes/index.js';
 
 export const Sim = (() => {
   const ARENA = 26, BODY = 0.6, HEAL = 35, KIT_RESPAWN = 14;
@@ -11,17 +13,9 @@ export const Sim = (() => {
     normal:  { speed: 5.0, turn: 3.6, error: 0.064, react: 0.44, cooldown: 0.70, bolt: 29, damage: 10, lead: 0.66 },
     dificil: { speed: 5.4, turn: 4.2, error: 0.060, react: 0.38, cooldown: 0.60, bolt: 32, damage: 11, lead: 0.75 },
   };
-  const WINS = { duel: 3, pvp: 5 }; // rondas para ganar
-  const COOP = { waves: [2, 3, 3, 4, 5], botHp: 60, cooldown: 2.1, rest: 40, reviveTime: 3, reviveHp: 50, reviveRange: 2.2 };
-  const GATES = [[0, -20], [-9, -19], [9, -19], [-19, -7], [19, -7], [-19, 7], [19, 7], [-9, 19], [9, 19], [0, 21]].map(([x, z]) => ({ x, z }));
   const CHARGE = 0.22; // aviso visible antes de cada disparo del rival
   const MAPS = Maps;
   const layout = s => MAPS.get(s.map);
-
-  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
-  const wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
-  const dist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
-  const yawTo = (a, b) => Math.atan2(a.x - b.x, a.z - b.z);
 
   // Un rayo {x,y,z,dx,dy,dz} (dirección unitaria) contra volúmenes verticales que nacen
   // en el suelo. Cada función devuelve el tramo [entrada, salida] que queda dentro.
@@ -135,35 +129,19 @@ export const Sim = (() => {
 
   // ---------- Partida ----------
   // s.players y s.bots son listas; quien tiene hp 0 está caído. s.winner vale 0 si ganan
-  // los jugadores (o el jugador 0 en 1 contra 1) y 1 en el otro caso.
-  const newPlayer = (x, z, yaw) => ({ x, z, yaw, pitch: 0, hp: 100, cool: 0, turnHeld: 0, vel: 0, side: 0, revive: 0, shots: 0, hits: 0 });
-  const newBot = (x, z, hp) => ({
-    x, z, hp, yaw: Math.atan2(x, z), cool: 1, charge: 0, seen: 0, strafe: Math.random() < 0.5 ? 1 : -1, strafeT: 1,
-    think: 0, step: null, goal: { x: 0, z: 14 }, target: 0, retarget: 0, vx: 0, vz: 0,
-  });
-  const alive = list => list.filter(e => e.hp > 0);
-  const foes = (s, i) => alive(s.mode === 'pvp' ? s.players.filter((_, j) => j !== i) : s.bots);
+  // los jugadores (o el jugador 0 si son rivales) y 1 en el otro caso. Lo propio de cada
+  // modo (salidas, robots, cuándo termina) está en modes/.
+  const foes = (s, i) => alive(Modes.of(s).versus ? s.players.filter((_, j) => j !== i) : s.bots);
 
-  function spawnPlayers(s, spots) {
-    s.players = spots.map(([x, z, yaw], i) => Object.assign(newPlayer(x, z, yaw), s.players?.[i] && { shots: s.players[i].shots, hits: s.players[i].hits }));
-    s.epoch++;
-  }
   function placeRound(s) {
-    s.bots = [];
-    if (s.mode === 'pvp') spawnPlayers(s, [[0, 20, 0], [0, -20, Math.PI]]);
-    else if (s.mode === 'duel') { spawnPlayers(s, [[0, 20, 0]]); s.bots = [newBot(0, -20, 100)]; }
-    else {
-      if (s.round === 1) spawnPlayers(s, [[-3, 20, 0], [3, 20, 0]]);
-      else for (const p of s.players) { p.hp = p.hp > 0 ? Math.min(100, p.hp + COOP.rest) : COOP.reviveHp; p.revive = 0; }
-      const room = p => Math.min(...s.players.map(q => dist(p, q)));
-      s.bots = [...GATES].sort((a, b) => room(b) - room(a)).slice(0, COOP.waves[s.round - 1]).map(g => newBot(g.x, g.z, COOP.botHp));
-    }
+    const mode = Modes.of(s);
+    s.bots = []; mode.place(s);
     s.bolts = []; s.kit = { ...layout(s).kit, wait: 0 };
-    s.phase = 'countdown'; s.t = s.mode === 'duel' ? 2.4 : 3.4;
+    s.phase = 'countdown'; s.t = mode.countdown;
   }
   // map: id de arena (maps.js); hour: id de hora de luz, solo para el dibujo.
   function create({ mode = 'duel', level = 'normal', map = 'coliseo', hour = 'atardecer', id = 0 } = {}) {
-    const s = { id, mode, level, map: MAPS.get(map).id, hour: typeof hour === 'string' ? hour : 'atardecer', score: [0, 0], round: 1, epoch: 0, winner: 0, events: [], time: 0 };
+    const s = { id, mode: Modes.get(mode).id, level, map: MAPS.get(map).id, hour: typeof hour === 'string' ? hour : 'atardecer', score: [0, 0], round: 1, epoch: 0, winner: 0, events: [], time: 0 };
     placeRound(s);
     return s;
   }
@@ -181,13 +159,11 @@ export const Sim = (() => {
     return { x: -sin * p.vel + cos * p.side, z: -cos * p.vel - sin * p.side };
   }
 
-  // Entre oleadas del cooperativo se puede seguir caminando.
-  const betweenWaves = s => s.mode === 'coop' && (s.phase === 'countdown' && s.round > 1 || s.phase === 'roundEnd' && s.winner === 0);
-  const canWalk = (s, i) => s.players[i].hp > 0 && (s.phase === 'play' || betweenWaves(s));
+  const canWalk = (s, i) => s.players[i].hp > 0 && (s.phase === 'play' || Modes.of(s).roams(s));
 
   // Giro directo de la vista (mouse o dedo), en radianes.
   function look(s, i, yaw, pitch) {
-    if (s.phase !== 'play' && s.phase !== 'countdown' && !betweenWaves(s)) return;
+    if (s.phase !== 'play' && s.phase !== 'countdown' && !Modes.of(s).roams(s)) return;
     const p = s.players[i];
     p.yaw = wrap(p.yaw + yaw);
     p.pitch = clamp(p.pitch + pitch, -MAX_PITCH, MAX_PITCH);
@@ -195,7 +171,7 @@ export const Sim = (() => {
 
   // Desvío entre la mira y el enemigo visible más centrado; null si no hay ninguno.
   function aimOffset(s, i) {
-    const p = s.players[i], chest = s.mode === 'pvp' ? HUMAN_CHEST : CHEST;
+    const p = s.players[i], chest = Modes.of(s).versus ? HUMAN_CHEST : CHEST;
     let best = null;
     for (const f of foes(s, i)) {
       const yaw = wrap(yawTo(p, f) - p.yaw);
@@ -239,12 +215,13 @@ export const Sim = (() => {
   }
 
   function stepRevive(s, dt) {
-    if (s.mode !== 'coop') return;
+    const { rescue } = Modes.of(s);
+    if (!rescue) return;
     s.players.forEach((p, i) => {
       if (p.hp > 0) return;
-      const helped = s.players.some(q => q.hp > 0 && dist(p, q) < COOP.reviveRange);
-      p.revive = clamp(p.revive + (helped ? dt : -dt), 0, COOP.reviveTime);
-      if (p.revive >= COOP.reviveTime) { p.hp = COOP.reviveHp; p.revive = 0; s.events.push({ type: 'revive', by: i, x: p.x, z: p.z }); }
+      const helped = s.players.some(q => q.hp > 0 && dist(p, q) < rescue.range);
+      p.revive = clamp(p.revive + (helped ? dt : -dt), 0, rescue.time);
+      if (p.revive >= rescue.time) { p.hp = rescue.hp; p.revive = 0; s.events.push({ type: 'revive', by: i, x: p.x, z: p.z }); }
     });
   }
 
@@ -263,7 +240,7 @@ export const Sim = (() => {
     const b = s.bots[index], p = chooseTarget(s, b, dt), L = LEVELS[s.level], visible = sees(s, b, p), d = dist(b, p) || 1e-6;
     b.seen = visible ? b.seen + dt : 0;
     if (visible) b.goal = { x: p.x, z: p.z };
-    const wantsKit = s.mode === 'duel' && b.hp <= 45 && s.kit.wait <= 0;
+    const wantsKit = Modes.of(s).botsHeal && b.hp <= 45 && s.kit.wait <= 0;
 
     let mx = 0, mz = 0;
     b.strafeT -= dt;
@@ -300,19 +277,20 @@ export const Sim = (() => {
       const lead = d / L.bolt * L.lead, v = velocity(p);
       aim = yawTo(b, { x: p.x + v.x * lead, z: p.z + v.z * lead });
     } else if (m > 0.05) aim = Math.atan2(-mx, -mz);
-    const off = wrap(aim - b.yaw), rest = s.mode === 'coop' ? COOP.cooldown : 1;
+    const off = wrap(aim - b.yaw);
     b.yaw = wrap(b.yaw + clamp(off, -L.turn * dt, L.turn * dt));
     b.cool -= dt;
     if (b.charge > 0) {
       b.charge -= dt;
-      if (b.charge <= 0) { b.charge = 0; b.cool = L.cooldown * rest * (0.8 + Math.random() * 0.5); fire(s, 'bot', index, b.yaw + (Math.random() + Math.random() - 1) * L.error * 2, 0, CHEST, L.bolt); }
+      if (b.charge <= 0) { b.charge = 0; b.cool = L.cooldown * Modes.of(s).botRest * (0.8 + Math.random() * 0.5); fire(s, 'bot', index, b.yaw + (Math.random() + Math.random() - 1) * L.error * 2, 0, CHEST, L.bolt); }
     } else if (b.seen > L.react && b.cool <= 0 && Math.abs(off) < 0.12) b.charge = CHARGE;
   }
 
   // ---------- Disparos, botiquín y fases ----------
   function stepBolts(s, dt) {
+    const { versus } = Modes.of(s);
     for (const o of s.bolts) {
-      const len = o.speed * dt, targets = o.kind === 'bot' ? alive(s.players) : foes(s, o.by), robots = o.kind === 'player' && s.mode !== 'pvp';
+      const len = o.speed * dt, targets = o.kind === 'bot' ? alive(s.players) : foes(s, o.by), robots = o.kind === 'player' && !versus;
       let tt = Infinity, victim = null;
       for (const v of targets) {
         const t = rayColumn(o, v, robots ? 0.7 : 0.55, robots ? BOT_TOP : 1.9);
@@ -340,7 +318,7 @@ export const Sim = (() => {
 
   // Tras una caída, decide si termina la ronda.
   function settle(s, kind, target) {
-    if (s.mode === 'pvp') s.winner = 1 - target;
+    if (Modes.of(s).versus) s.winner = 1 - target;
     else if (kind === 'bot' && !alive(s.bots).length) s.winner = 0;
     else if (kind === 'player' && !alive(s.players).length) s.winner = 1;
     else return false;
@@ -348,14 +326,9 @@ export const Sim = (() => {
     s.bolts = []; s.phase = 'roundEnd'; s.t = 2.6;
     return true;
   }
-  function finished(s) {
-    if (s.mode === 'coop') return s.winner === 1 || s.round >= COOP.waves.length;
-    return Math.max(...s.score) >= WINS[s.mode];
-  }
-
   function stepKit(s, dt) {
     if (s.kit.wait > 0) { s.kit.wait -= dt; return; }
-    for (const [kind, list] of [['player', s.players], ['bot', s.mode === 'duel' ? s.bots : []]]) for (const e of list) {
+    for (const [kind, list] of [['player', s.players], ['bot', Modes.of(s).botsHeal ? s.bots : []]]) for (const e of list) {
       if (e.hp <= 0 || e.hp >= 100 || dist(e, s.kit) >= 1.3) continue;
       e.hp = Math.min(100, e.hp + HEAL); s.kit.wait = KIT_RESPAWN;
       s.events.push({ type: 'heal', kind, target: list.indexOf(e), x: s.kit.x, z: s.kit.z });
@@ -371,7 +344,7 @@ export const Sim = (() => {
       s.t -= dt;
       if (s.t > 0) return;
       if (s.phase === 'countdown') { s.phase = 'play'; s.events.push({ type: 'go' }); }
-      else if (finished(s)) { s.phase = 'over'; s.events.push({ type: 'over' }); }
+      else if (Modes.of(s).finished(s)) { s.phase = 'over'; s.events.push({ type: 'over' }); }
       else { s.round++; placeRound(s); s.events.push({ type: 'round' }); }
       return;
     }
@@ -383,6 +356,6 @@ export const Sim = (() => {
 
   return {
     create, step, look, walk, place, canWalk, aimOffset, alive, foes, sees, collide, rayCover, nextStep, reach, layout, wrap, yawTo, dist,
-    EYE, ARENA, BODY, WINS, COOP, PLAYER, GATES, LEVELS,
+    EYE, ARENA, BODY, PLAYER, GATES, LEVELS,
   };
 })();
