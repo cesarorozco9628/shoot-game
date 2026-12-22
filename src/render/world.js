@@ -106,6 +106,8 @@ export const World = (() => {
     const boltGeo = new T.SphereGeometry(0.13, 10, 8), boltMat = { friend: glow('#5ff5e2'), foe: glow('#ff3d63') }, bolts = [];
     for (let i = 0; i < 60; i++) { const b = new T.Mesh(boltGeo, boltMat.friend); b.visible = false; scene.add(b); bolts.push(b); }
     const world = { renderer, scene, camera, arena, flags: arena.flags, fans: arena.fans, bots, mate, rival, tag, gun, kit, sparks, bolts, boltMat };
+    // El personaje de un robot o de otro jugador; de mí (me) solo se ve el arma.
+    world.actor = (kind, i, me, mode) => kind === 'bot' ? bots[i] : i === me ? null : mode === 'pvp' ? rival : mate;
     // Cambia de arena o de hora: rehace el escenario y pasa los reflejos nuevos al metal.
     world.setArena = (map, hour) => {
       const old = world.arena;

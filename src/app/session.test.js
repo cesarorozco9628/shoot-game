@@ -1,0 +1,107 @@
+// Sesiones completas sin navegador: pantallas, red, sonido y dibujo son de mentira.
+import { test } from 'vitest';
+import assert from 'node:assert';
+import { Sim } from '../core/sim.js';
+import { message } from '../ui/hud.js';
+import { createState } from './state.js';
+import { createSession } from './session.js';
+
+function player({ choices = {}, hash = '', net = {} } = {}) {
+  const s = createState(), shown = [], saved = {}, sounds = [];
+  const picked = { mode: 'duel', level: 'normal', map: 'coliseo', hour: 'atardecer', ...choices };
+  const controls = { moveX: 0, moveY: 0, fire: false, assist: 0 };
+  s.world = { arena: null, setArena(map, hour) { this.arena = `${map}/${hour}`; }, actor: () => ({}), sparks: { burst() {} } };
+  const session = createSession({
+    s,
+    input: { controls: () => controls, edge() {}, lock() {}, unlock() {}, release() {}, isTouch: () => false },
+    screens: {
+      choices: () => picked, name: () => 'Ana', about: () => ({ title: 'Duelo en la arena', text: '', play: 'Jugar' }), canPlay: () => !!shown.at(-1).play && shown.at(-1).ready !== false,
+      show: (view, content) => shown.push({ view, ...content }), setLevel() {}, focusPlay() {}, room() {}, shareText() {},
+    },
+    net: { readCode: t => /^[A-Z0-9]{5}$/.test(t) ? t : null, cleanName: n => n, busy: () => false, leave() {}, ...net },
+    sound: { tone: t => sounds.push(t), noise() {}, wake() {} },
+    store: { set(k, v) { saved[k] = v; } },
+    address: { room: () => hash, leaveRoom() { hash = ''; }, enterRoom(c) { hash = c; }, roomLink: c => '#' + c, canShare: () => false },
+  });
+  const run = seconds => { for (let t = 0; t < seconds; t += 1 / 60) session.tick(1 / 60); };
+  return { s, session, picked, controls, shown, saved, sounds, run, screen: () => shown.at(-1) };
+}
+
+// Une a dos jugadores como lo hace platform/net.js; los mensajes pasan por JSON.
+function room(mode) {
+  const on = {}, wire = to => m => on[to].data(JSON.parse(JSON.stringify(m)));
+  const host = player({ choices: { mode, map: 'jardin', hour: 'noche' }, net: { host(name, o) { on.host = o; o.room('K7PXM'); }, send: m => wire('guest')(m) } });
+  const guest = player({ net: { join(code, name, o) { on.guest = o; }, send: m => wire('host')(m), leave() { on.host.gone('Ana salió de la sala.'); } } });
+  host.session.toMenu(); guest.session.toMenu();
+  host.session.start(); guest.session.joinRoom('K7PXM');
+  on.host.up('Beto'); on.guest.up('Ana');
+  return { host, guest, on, run(t) { for (let i = 0; i < t * 60; i++) { host.session.tick(1 / 60); guest.session.tick(1 / 60); } } };
+}
+
+test('en solitario: del menú a la partida, pausa, y vuelta', () => {
+  const p = player({ choices: { level: 'dificil', map: 'cantera', hour: 'noche' } });
+  p.session.toMenuOrInvite();
+  assert.equal(p.screen().view, 'menu'); assert.equal(p.s.world.arena, 'cantera/noche');
+  p.session.start();
+  assert.equal(p.s.view, 'playing'); assert.equal(p.s.game.level, 'dificil'); assert.equal(p.saved['duelo-nivel'], 'dificil');
+  p.run(1); const { time, t } = p.s.game;
+  p.session.pause(); p.run(1);
+  assert.equal(p.screen().title, 'En pausa'); assert.deepEqual([p.s.game.time, p.s.game.t], [time, t]);
+  p.session.start(); assert.equal(p.s.view, 'playing');
+  p.session.toMenu(); assert.equal(p.s.view, 'menu');
+});
+
+test('al terminar se ve el resultado y un disparo tardío no lo salta', () => {
+  const p = player(); p.session.toMenu(); p.session.start();
+  while (p.s.game.phase !== 'play') p.run(0.1);
+  p.s.game.score = [2, 0]; p.s.game.bots[0].hp = 1; p.s.game.bots[0].x = 0; p.s.game.bots[0].z = 14; Object.assign(p.s.mine(), { x: 0, z: 20, yaw: 0 });
+  p.controls.fire = true; for (let i = 0; i < 200 && p.s.view !== 'over'; i++) p.run(0.05);
+  assert.equal(p.screen().title, '¡Victoria!'); assert.match(p.screen().text, /Resultado: 3 a 0/);
+  p.session.confirm(); assert.equal(p.s.view, 'over');
+  p.run(1.5); p.session.confirm(); assert.equal(p.s.view, 'playing');
+});
+
+test('«al azar» y «automática» se resuelven al empezar', () => {
+  const p = player({ choices: { map: 'azar', hour: 'auto' } }); p.session.toMenu(); p.session.start();
+  assert.match(p.s.world.arena, /^(coliseo|jardin|cantera)\/(amanecer|dia|atardecer|noche)$/);
+});
+
+test('un enlace de sala lleva a la invitación; uno mal escrito, al menú', () => {
+  const a = player({ hash: 'K7PXM' }); a.session.toMenuOrInvite(); assert.equal(a.screen().view, 'invited');
+  const b = player({ hash: 'no' }); b.session.toMenuOrInvite(); assert.equal(b.screen().view, 'menu');
+});
+
+test('una partida guardada sin arena se recupera en pausa; una en línea o terminada, no', () => {
+  const { map, hour, ...old } = Sim.create({ level: 'facil' });
+  const p = player({ choices: { map: 'cantera' } }); p.session.toMenu(); p.session.restore(old);
+  assert.equal(p.s.view, 'paused'); assert.equal(p.s.world.arena, 'coliseo/atardecer');
+  for (const bad of [undefined, {}, Sim.create({ mode: 'coop' }), { ...old, phase: 'over' }]) { const q = player(); q.session.toMenu(); q.session.restore(bad); assert.equal(q.s.view, 'menu'); }
+});
+
+for (const mode of ['coop', 'pvp']) test(`en línea (${mode}): el invitado juega la misma partida y en la misma arena`, () => {
+  const { host, guest, run } = room(mode);
+  assert.equal(host.screen().title, 'Beto ya está aquí'); assert.equal(guest.screen().title, 'Estás dentro');
+  host.session.start(); run(0.1);
+  assert.equal(guest.s.view, 'playing'); assert.equal(guest.s.world.arena, 'jardin/noche'); assert.equal(guest.s.game.mode, mode);
+  for (let i = 0; i < 100 && guest.s.game.phase !== 'play'; i++) run(0.1);
+  guest.controls.moveX = 1; run(0.5); guest.controls.moveX = 0; run(0.2);
+  const [h, g] = [host.s.game.players[1], guest.s.game.players[1]];
+  assert(Math.hypot(g.x - Sim.create({ mode }).players[1].x, g.z - Sim.create({ mode }).players[1].z) > 1, 'el invitado se movió');
+  assert(Math.hypot(h.x - g.x, h.z - g.z) < 0.01, 'los dos lo ven en el mismo sitio');
+});
+
+test('en línea: la pausa de uno detiene al otro, y un corte se avisa y se recupera', () => {
+  const { host, guest, on, run } = room('pvp'); host.session.start(); run(0.2);
+  guest.session.pause(); run(0.1);
+  assert(host.s.waiting()); assert.equal(message(host.s), 'Beto pausó');
+  guest.session.start(); run(0.1); assert(!host.s.waiting());
+  on.host.down(); assert.equal(message(host.s), 'Reconectando con Beto…'); assert.equal(host.s.view, 'playing');
+  on.host.up('Beto'); assert(!host.s.waiting()); assert.equal(host.s.view, 'playing');
+});
+
+test('en línea: si uno sale, el otro vuelve al menú y sabe por qué', () => {
+  const { host, guest, run } = room('pvp'); host.session.start(); run(0.2);
+  guest.session.toMenu();
+  assert.equal(host.s.view, 'menu'); assert.equal(host.s.link, null);
+  assert.deepEqual([host.screen().title, host.screen().text], ['Fin de la sala', 'Ana salió de la sala.']);
+});
