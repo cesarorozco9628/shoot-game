@@ -1,6 +1,6 @@
 // El arma del jugador: una pistola de energía con acabado de gladiador.
 // pose() y place() son cálculos puros (se prueban en Node); build() arma el modelo en three.js.
-import * as THREE from 'three';
+import * as T from 'three';
 
 export const Weapon = (() => {
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -41,17 +41,17 @@ export const Weapon = (() => {
     };
   }
 
-  const T = THREE;
-  const color = hex => new T.Color(hex).convertSRGBToLinear();
+  const color = hex => new T.Color(hex);
 
   // ---------- modelo ----------
   function build(environment) {
+    // El metal ya recibe el brillo del cielo de la luz ambiente; el reflejo completa el resto.
     const finishes = {
-      enamel: new T.MeshStandardMaterial({ color: color('#0f7f83'), metalness: 0.45, roughness: 0.3, envMap: environment, envMapIntensity: 1 }),
-      gold: new T.MeshStandardMaterial({ color: color('#ffc65c'), metalness: 0.8, roughness: 0.28, envMap: environment, envMapIntensity: 1.1 }),
-      bronze: new T.MeshStandardMaterial({ color: color('#ffb84d'), metalness: 0.75, roughness: 0.32, envMap: environment, envMapIntensity: 1 }),
-      dark: new T.MeshStandardMaterial({ color: color('#1c2a30'), metalness: 0.5, roughness: 0.4, envMap: environment, envMapIntensity: 0.9 }),
-      leather: new T.MeshStandardMaterial({ color: color('#5a2f1c'), roughness: 0.75 }),
+      enamel: new T.MeshStandardMaterial({ color: color('#0f7f83'), metalness: 0.45, roughness: 0.3, envMap: environment, envMapIntensity: 0.6 }),
+      gold: new T.MeshStandardMaterial({ color: color('#ffc65c'), metalness: 0.8, roughness: 0.28, envMap: environment, envMapIntensity: 0.66 }),
+      bronze: new T.MeshStandardMaterial({ color: color('#ffb84d'), metalness: 0.75, roughness: 0.32, envMap: environment, envMapIntensity: 0.6 }),
+      dark: new T.MeshStandardMaterial({ color: color('#1c2a30'), metalness: 0.5, roughness: 0.4, envMap: environment, envMapIntensity: 0.54 }),
+      leather: new T.MeshLambertMaterial({ color: color('#5a2f1c') }),
       light: new T.MeshBasicMaterial({ color: color('#4fe3d2'), toneMapped: false }),
     };
     const parts = Object.fromEntries(Object.keys(finishes).map(k => [k, []]));
@@ -119,7 +119,7 @@ export const Weapon = (() => {
     // Núcleo de la celda (se estira con la carga) y vidrio.
     const core = new T.Mesh(cyl(0.017, 0.017, 1, 12), new T.MeshBasicMaterial({ color: color('#4fe3d2'), toneMapped: false }));
     core.rotation.x = along; core.position.set(cx, 0.022, -0.03); group.add(core);
-    const glass = new T.Mesh(cyl(0.026, 0.026, 0.19, 16), new T.MeshStandardMaterial({ color: color('#bff7ef'), transparent: true, opacity: 0.32, roughness: 0.1, metalness: 0.2, envMap: environment, depthWrite: false }));
+    const glass = new T.Mesh(cyl(0.026, 0.026, 0.19, 16), new T.MeshStandardMaterial({ color: color('#bff7ef'), transparent: true, opacity: 0.32, roughness: 0.1, metalness: 0.2, envMap: environment, envMapIntensity: 0.6, depthWrite: false }));
     glass.rotation.x = along; glass.position.set(cx, 0.022, -0.03); group.add(glass);
     // Anillo del emisor: se enciende al disparar.
     const emitter = new T.Mesh(ring(0.03, 0.008), finishes.light.clone()); emitter.position.set(0, 0.012, -0.598); group.add(emitter);
@@ -132,7 +132,7 @@ export const Weapon = (() => {
       g.fillStyle = f; g.fillRect(0, 0, 128, 128);
       g.fillStyle = '#e8fffb';
       for (const a of [0, Math.PI / 2]) { g.save(); g.translate(64, 64); g.rotate(a); g.beginPath(); g.moveTo(-62, 0); g.lineTo(0, -7); g.lineTo(62, 0); g.lineTo(0, 7); g.fill(); g.restore(); }
-      const t = new T.CanvasTexture(c); t.encoding = T.sRGBEncoding; return t;
+      const t = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace; return t;
     })();
     const flash = new T.Group(); flash.position.set(0, 0.012, -0.64); group.add(flash);
     const sprites = [0, Math.PI / 4].map(rot => {

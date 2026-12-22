@@ -1,5 +1,5 @@
 // Modelos y escenario en three.js. Solo construye objetos: no conoce las reglas.
-import * as THREE from 'three';
+import * as T from 'three';
 import { Modes } from '../core/modes/index.ts';
 import { Maps } from '../content/maps.ts';
 import { Light } from '../content/light.ts';
@@ -8,9 +8,9 @@ import { Arena } from './arena.js';
 import { Weapon } from './weapon.js';
 
 export const World = (() => {
-  const T = THREE;
-  const color = hex => new T.Color(hex).convertSRGBToLinear();
-  const mat = (hex, more = {}) => new T.MeshStandardMaterial({ color: color(hex), roughness: 0.8, ...more });
+  const color = hex => new T.Color(hex);
+  // Lo mate va con Lambert: con Standard, la luz del cielo le daría un brillo que lo blanquea.
+  const mat = (hex, more = {}) => new T.MeshLambertMaterial({ color: color(hex), ...more });
   const glow = hex => new T.MeshBasicMaterial({ color: color(hex), toneMapped: false });
   const mesh = (geo, material, x = 0, y = 0, z = 0, parent) => {
     const m = new T.Mesh(geo, material);
@@ -25,14 +25,14 @@ export const World = (() => {
     const c = document.createElement('canvas');
     c.width = w; c.height = h; draw(c.getContext('2d'), w, h);
     const t = new T.CanvasTexture(c);
-    t.encoding = T.sRGBEncoding; t.anisotropy = 8;
+    t.colorSpace = T.SRGBColorSpace; t.anisotropy = 8;
     return t;
   }
 
   // Cartel con el nombre de la otra persona, siempre de cara a la cámara.
   function nameTag(scene) {
     const c = document.createElement('canvas'); c.width = 512; c.height = 96;
-    const map = new T.CanvasTexture(c); map.encoding = T.sRGBEncoding;
+    const map = new T.CanvasTexture(c); map.colorSpace = T.SRGBColorSpace;
     const sprite = new T.Sprite(new T.SpriteMaterial({ map, fog: false, toneMapped: false, transparent: true }));
     sprite.scale.set(2.4, 0.45, 1); sprite.visible = false; scene.add(sprite);
     let shown = '';
@@ -86,8 +86,8 @@ export const World = (() => {
 
   function build(canvas) {
     const renderer = new T.WebGLRenderer({ canvas, antialias: true });
-    renderer.outputEncoding = T.sRGBEncoding; renderer.toneMapping = T.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.05;
-    renderer.shadowMap.enabled = true; renderer.shadowMap.type = T.PCFSoftShadowMap;
+    renderer.toneMapping = T.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.05;
+    renderer.shadowMap.enabled = true; renderer.shadowMap.type = T.PCFShadowMap;
     const scene = new T.Scene(), camera = new T.PerspectiveCamera(70, 1, 0.05, 400);
     scene.add(camera);
     const arena = Arena.build(scene, renderer), gun = Weapon.build(arena.environment), kit = medkit(scene), sparks = particles(scene);

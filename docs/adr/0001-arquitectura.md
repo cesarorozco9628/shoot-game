@@ -1,6 +1,6 @@
 # ADR-0001: Arquitectura para que el juego crezca
 
-**Estado:** Propuesto
+**Estado:** Aceptado
 **Fecha:** 2026-12-21
 **Decide:** el dueño del proyecto
 
@@ -121,4 +121,4 @@ Solo hace falta para más de 2 jugadores, emparejamiento con desconocidos o prot
 4. [x] Sacar los modos a `core/modes/` y quitar las condiciones `mode === …`.
 5. [x] Generar sola la caché sin conexión. Lo hace un complemento propio en `vite.config.js` desde el paso 1, así que `vite-plugin-pwa` no hace falta.
 6. [x] Pasar a TypeScript `content`, `core`, el estado compartido y los mensajes de red. `render`, `ui`, `platform` y el resto de `app` siguen en JavaScript y se pasan cuando haya que tocarlos.
-7. [ ] Actualizar three.js a la versión actual y revisar el aspecto con fotos.
+7. [x] Actualizar three.js de r128 a r188 y revisar el aspecto con fotos. Lo mate usa Lambert y el metal, Standard; hace falta WebGL 2.

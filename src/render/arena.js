@@ -1,17 +1,21 @@
 // La arena: cielo, luz, suelo, coberturas, muro con portones, gradas y público, según el mapa
 // (maps.ts) y la hora (light.ts). Todo se pinta en código (sin imágenes) y se fusiona por
 // material para dibujar poco.
-import * as THREE from 'three';
+import * as T from 'three';
 import { Sim } from '../core/sim.ts';
 import { Maps } from '../content/maps.ts';
 import { Light } from '../content/light.ts';
 
 export const Arena = (() => {
-  const T = THREE;
   const TAU = Math.PI * 2;
-  const color = hex => new T.Color(hex).convertSRGBToLinear();
-  const mat = (hex, more = {}) => new T.MeshStandardMaterial({ color: color(hex), roughness: 0.8, ...more });
+  const color = hex => new T.Color(hex);
+  // La niebla se mezcla con el color ya convertido a pantalla; así queda más oscura y saturada que su hex.
+  const haze = hex => { const c = color(hex); return c.setRGB(c.r, c.g, c.b, T.SRGBColorSpace); };
+  // Lo mate va con Lambert: con Standard, la luz del cielo le daría un brillo que lo blanquea.
+  const mat = (hex, more = {}) => new T.MeshLambertMaterial({ color: color(hex), ...more });
+  const metal = (hex, more) => new T.MeshStandardMaterial({ color: color(hex), ...more });
   const TEAL = '#0f6b70', RED = '#f0385a', GOLD = '#ffc65c', STONE = '#f0c79a', BRICK = '#cf6a48', CREAM = '#fff3dc';
+  const LAMP = 4.2; // brasero de noche: con esta caída suave alumbra hasta el centro
   const SUN = new T.Vector3(-30, 34, -40); // fija el lado del palco, sea la hora que sea
 
   // Colores de cada tema. podium: [fondo, banda, línea, paño claro, paño oscuro].
@@ -40,7 +44,7 @@ export const Arena = (() => {
     const c = document.createElement('canvas');
     c.width = w; c.height = h; draw(c.getContext('2d'), w, h);
     const t = new T.CanvasTexture(c);
-    t.encoding = T.sRGBEncoding; t.anisotropy = 8;
+    t.colorSpace = T.SRGBColorSpace; t.anisotropy = 8;
     if (repeat) t.wrapS = t.wrapT = T.RepeatWrapping;
     return t;
   }
@@ -126,9 +130,10 @@ export const Arena = (() => {
     }
   }
 
+  // Las intensidades de light.ts van multiplicadas por PI: three.js mide la luz en unidades físicas.
   function lights(scene, P) {
-    scene.add(new T.HemisphereLight(color(P.hemi.sky), color(P.hemi.ground), P.hemi.intensity));
-    const sun = new T.DirectionalLight(color(P.sun.color), P.sun.intensity);
+    scene.add(new T.HemisphereLight(color(P.hemi.sky), color(P.hemi.ground), P.hemi.intensity * Math.PI));
+    const sun = new T.DirectionalLight(color(P.sun.color), P.sun.intensity * Math.PI);
     sun.position.set(...P.sun.at).setLength(Math.hypot(...SUN.toArray())); sun.castShadow = true;
     sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.04;
     Object.assign(sun.shadow.camera, { left: -30, right: 30, top: 30, bottom: -30, near: 5, far: 110 });
@@ -145,7 +150,7 @@ export const Arena = (() => {
     // El sol (o la luna), y una luz suave enfrente para que el metal no se apague a contraluz.
     const [sx, sy, sz] = new T.Vector3(...P.sun.at).setLength(60).toArray();
     for (const [x, y, z, r, hex, power] of [[sx, sy, sz, 9, P.glow[0], night ? 9 : 14], [20, 24, 45, 14, P.glow[1], night ? 3.6 : 3.2], [45, 20, -10, 9, P.hemi.sky, night ? 3 : 2.4]]) { const m = new T.Mesh(new T.SphereGeometry(r, 16, 12), basic(hex, power)); m.position.set(x, y, z); place.add(m); }
-    const maker = new T.PMREMGenerator(renderer), map = maker.fromScene(place, 0.02, 0.1, 400).texture;
+    const maker = new T.PMREMGenerator(renderer), map = maker.fromScene(place, 0.02, 0.1, 400);
     maker.dispose(); release(place);
     return map;
   }
@@ -153,7 +158,7 @@ export const Arena = (() => {
   // Libera la memoria de la GPU de todo lo que cuelga de root.
   function release(root) {
     root.traverse(o => {
-      o.geometry?.dispose();
+      o.geometry?.dispose(); o.dispose?.(); // dispose: el mapa de sombras de la luz y las copias del público
       for (const m of [].concat(o.material || [])) { m.map?.dispose(); m.dispose(); }
     });
   }
@@ -190,7 +195,7 @@ export const Arena = (() => {
       shade.set([k, k * 0.97, k * 0.94], i * 3);
     }
     geo.setAttribute('color', new T.BufferAttribute(shade, 3));
-    const floor = new T.Mesh(geo, new T.MeshStandardMaterial({ map, roughness: 1, vertexColors: true }));
+    const floor = new T.Mesh(geo, new T.MeshLambertMaterial({ map, vertexColors: true }));
     floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true; scene.add(floor);
   }
 
@@ -248,11 +253,11 @@ export const Arena = (() => {
       gold.push(flat(new T.BoxGeometry(r * 2.32, 0.06, r * 2.32), at(c.x, top - 0.33, c.z)));
     }
     const blockMap = blocks(BRICK, '#e9b48c', ['#cf6a48', '#c76243', '#d5714d', '#c25d40', '#d97a55']);
-    piece(scene, brick, new T.MeshStandardMaterial({ map: blockMap, roughness: 0.85 }), true);
+    piece(scene, brick, new T.MeshLambertMaterial({ map: blockMap }), true);
     piece(scene, stone, mat(STONE, { flatShading: true }), true);
-    piece(scene, marble, mat(STONE, { flatShading: true, roughness: 0.7 }), true);
+    piece(scene, marble, mat(STONE, { flatShading: true }), true);
     piece(scene, teal, mat(TEAL), true);
-    piece(scene, gold, mat(GOLD, { metalness: 0.3, roughness: 0.45 }), true);
+    piece(scene, gold, metal(GOLD, { metalness: 0.3, roughness: 0.45 }), true);
   }
 
   // Jardín: setos recortados sobre bordillo de mármol, cipreses en macetón y fuente baja con chorro.
@@ -284,7 +289,7 @@ export const Arena = (() => {
         curb.push(flat(rim, at(c.x, 0, c.z)));
         curb.push(flat(new T.CylinderGeometry(0.2, 0.32, c.top + 0.5, 16), at(c.x, (c.top + 0.5) / 2, c.z)));
         curb.push(flat(new T.CylinderGeometry(0.55, 0.2, 0.18, 20), at(c.x, c.top + 0.55, c.z)));
-        const water = new T.Mesh(new T.CircleGeometry(c.r * 0.9, 40), new T.MeshStandardMaterial({ color: color('#58b9c9'), roughness: 0.08, metalness: 0.2, envMap: env, transparent: true, opacity: 0.85 }));
+        const water = new T.Mesh(new T.CircleGeometry(c.r * 0.9, 40), new T.MeshStandardMaterial({ color: color('#58b9c9'), roughness: 0.08, metalness: 0.2, envMap: env, envMapIntensity: 0.6, transparent: true, opacity: 0.85 }));
         water.rotation.x = -Math.PI / 2; water.position.set(c.x, c.top * 0.72, c.z); scene.add(water);
         const drop = painted(64, 64, g => { const f = g.createRadialGradient(32, 32, 0, 32, 32, 32); f.addColorStop(0, '#ffffffd0'); f.addColorStop(0.5, '#bff3ffa0'); f.addColorStop(1, '#bff3ff00'); g.fillStyle = f; g.fillRect(0, 0, 64, 64); });
         const n = 90, pos = new Float32Array(n * 3), seed = Array.from({ length: n }, (_, i) => ({ a: i / n * TAU * 7, k: (i * 37 % n) / n }));
@@ -302,10 +307,10 @@ export const Arena = (() => {
       pots.push(flat(new T.TorusGeometry(c.r * 0.75, 0.05, 6, 16), at(c.x, 0.6, c.z, 0, Math.PI / 2)));
       trees.push(flat(new T.SphereGeometry(1, 14, 12), sized(c.x, 0.5 + (c.top - 0.5) / 2, c.z, c.r, (c.top - 0.5) / 2 + 0.05, c.r)));
     }
-    piece(scene, leaves, new T.MeshStandardMaterial({ map: leafy, roughness: 0.95 }), true);
-    piece(scene, curb, mat('#f2ece0', { roughness: 0.5 }), true);
-    piece(scene, pots, mat('#c8643c', { roughness: 0.85 }), true);
-    piece(scene, trees.map(g => project(g, 1.4)), new T.MeshStandardMaterial({ map: leafy, color: color('#cfe8c0'), roughness: 0.95 }), true);
+    piece(scene, leaves, new T.MeshLambertMaterial({ map: leafy }), true);
+    piece(scene, curb, mat('#f2ece0'), true);
+    piece(scene, pots, mat('#c8643c'), true);
+    piece(scene, trees.map(g => project(g, 1.4)), new T.MeshLambertMaterial({ map: leafy, color: color('#cfe8c0') }), true);
     return jet;
   }
 
@@ -339,8 +344,8 @@ export const Arena = (() => {
       cut.push(project(flat(new T.BoxGeometry(w.w, top, w.d), at(w.x, top / 2, w.z)), 1.6));
       cut.push(project(flat(new T.BoxGeometry(w.w * 0.45, 0.5, w.d * 0.8), at(w.x - w.w * 0.22, top + 0.25, w.z)), 1.6)); // bloque a medio sacar
     }
-    piece(scene, rocks, new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, flatShading: true }), true);
-    piece(scene, cut, new T.MeshStandardMaterial({ map: chisel, roughness: 0.9 }), true);
+    piece(scene, rocks, new T.MeshLambertMaterial({ vertexColors: true, flatShading: true }), true);
+    piece(scene, cut, new T.MeshLambertMaterial({ map: chisel }), true);
     return null;
   }
 
@@ -360,11 +365,11 @@ export const Arena = (() => {
     }, true);
     const podium = project(flat(new T.CylinderGeometry(R, R, 3.4, 144, 1, true), at(0, 1.7, 0)), 1, 'ring', 0, 0, 3.4);
     const uv = podium.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setX(i, uv.getX(i) / 5.2);
-    const wall = new T.Mesh(merge([podium]), new T.MeshStandardMaterial({ map: stripes, side: T.BackSide, roughness: 0.9 }));
+    const wall = new T.Mesh(merge([podium]), new T.MeshLambertMaterial({ map: stripes, side: T.BackSide }));
     wall.receiveShadow = true; scene.add(wall);
 
     // Portones: arco de piedra con clave de oro, hueco oscuro y rastrillo que se recoge.
-    const gates = [], iron = mat('#1c2a30', { metalness: 0.5, roughness: 0.45 });
+    const gates = [], iron = metal('#1c2a30', { metalness: 0.5, roughness: 0.45 });
     const arch = (w, h, d, out) => {
       const s = new T.Shape(); s.moveTo(-w / 2 - out, 0); s.lineTo(w / 2 + out, 0); s.lineTo(w / 2 + out, h + w / 2 + out * 0.7); s.lineTo(-w / 2 - out, h + w / 2 + out * 0.7); s.lineTo(-w / 2 - out, 0);
       const hole = new T.Path(); hole.moveTo(-w / 2, 0); hole.lineTo(-w / 2, h); hole.absarc(0, h, w / 2, Math.PI, 0, true); hole.lineTo(w / 2, 0); hole.lineTo(-w / 2, 0);
@@ -437,13 +442,13 @@ export const Arena = (() => {
     gold.push(flat(new T.CylinderGeometry(0.5, 0.5, 0.04, 24), at(...P(R - 0.82, 4.05), face, Math.PI / 2)));
 
     piece(scene, frame, mat(TH.frame, { flatShading: true }), true);
-    piece(scene, arcade, mat(TH.arcade, { roughness: 1, side: T.DoubleSide }));
-    piece(scene, trim, mat(TH.trim, { roughness: 1, side: T.DoubleSide }));
+    piece(scene, arcade, mat(TH.arcade, { side: T.DoubleSide }));
+    piece(scene, trim, mat(TH.trim, { side: T.DoubleSide }));
     piece(scene, dark, new T.MeshBasicMaterial({ color: color(TH.dark), side: T.DoubleSide }));
     piece(scene, cream, mat(TH.cream, { flatShading: true }));
     piece(scene, teal, mat(TH.accent, { side: T.DoubleSide }));
     piece(scene, red, mat(TH.accent2, { side: T.DoubleSide }));
-    piece(scene, gold, mat(GOLD, { metalness: 0.3, roughness: 0.45 }));
+    piece(scene, gold, metal(GOLD, { metalness: 0.3, roughness: 0.45 }));
     return gates;
   }
 
@@ -459,7 +464,7 @@ export const Arena = (() => {
       const c = color(TH.awning[i % 2]); g.setAttribute('color', new T.BufferAttribute(new Float32Array([c.r, c.g, c.b, c.r, c.g, c.b, c.r, c.g, c.b]), 3));
       sails.push(g);
     }
-    piece(scene, sails, new T.MeshStandardMaterial({ roughness: 1, side: T.DoubleSide, vertexColors: true }));
+    piece(scene, sails, new T.MeshLambertMaterial({ side: T.DoubleSide, vertexColors: true }));
   }
 
   // Braseros de bronce sobre el podio; la llama parpadea en update().
@@ -479,10 +484,10 @@ export const Arena = (() => {
       const s = new T.Sprite(new T.SpriteMaterial({ map: fire, blending: T.AdditiveBlending, depthWrite: false, toneMapped: false }));
       s.position.set(x, 4.7, z); s.base = 0.4 + 0.86 * fires; s.scale.set(0.95 * s.base, 1.35 * s.base, 1); scene.add(s); flames.push(s);
       if (fires >= 1 && i % 3 === 0) {
-        const lamp = new T.PointLight(color('#ff9a4a'), 0.8, 30, 1.6); lamp.position.set(x * 0.94, 5.4, z * 0.94); scene.add(lamp); lamps.push(lamp);
+        const lamp = new T.PointLight(color('#ff9a4a'), LAMP, 30, 0.5); lamp.position.set(x * 0.94, 5.4, z * 0.94); scene.add(lamp); lamps.push(lamp);
       }
     });
-    piece(scene, bowls, mat('#ffb84d', { metalness: 0.5, roughness: 0.35 }));
+    piece(scene, bowls, metal('#ffb84d', { metalness: 0.5, roughness: 0.35 }));
     return { flames, lamps };
   }
 
@@ -549,9 +554,9 @@ export const Arena = (() => {
   function build(scene, renderer, mapId = 'coliseo', hourId = 'atardecer') {
     const L = Maps.get(mapId), TH = THEMES[L.theme], P = Light.preset(hourId), group = new T.Group();
     scene.add(group);
-    scene.fog = new T.Fog(color(P.fog.color), P.fog.near, P.fog.far);
+    scene.fog = new T.Fog(haze(P.fog.color), P.fog.near, P.fog.far);
     renderer.toneMappingExposure = P.exposure;
-    const environment = reflections(renderer, P, TH);
+    const mirror = reflections(renderer, P, TH), environment = mirror.texture;
     sky(group, P); lights(group, P); ground(group, L, TH);
     const jet = cover(group, L, environment);
     const gates = stands(group, TH); awning(group, TH);
@@ -565,7 +570,7 @@ export const Arena = (() => {
         if (!calm) {
           drift(t); jet?.(t);
           flames.forEach((s, i) => { const k = 1 + 0.12 * Math.sin(t * 13 + i * 1.7) + 0.08 * Math.sin(t * 23 + i); s.scale.set(0.95 * k * s.base, 1.35 * (2 - k) * s.base, 1); });
-          lamps.forEach((l, i) => { l.intensity = 0.8 * (1 + 0.08 * Math.sin(t * 11 + i * 2.3)); });
+          lamps.forEach((l, i) => { l.intensity = LAMP * (1 + 0.08 * Math.sin(t * 11 + i * 2.3)); });
         }
         for (const g of gates) {
           const near = foes.some(f => Math.hypot(f.x - g.x, f.z - g.z) < 7.5);
@@ -573,7 +578,7 @@ export const Arena = (() => {
           g.bars.scale.y = 1 - g.lift / 3.1;
         }
       },
-      dispose() { scene.remove(group); release(group); environment.dispose(); },
+      dispose() { scene.remove(group); release(group); mirror.dispose(); },
     };
   }
 

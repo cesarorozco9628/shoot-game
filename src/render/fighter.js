@@ -1,11 +1,10 @@
 // Modelo de los gladiadores. Cada zona que se anima por separado se funde en una malla por
 // acabado (metal, tela o luz) con el color en los vértices: mucho detalle y pocos dibujos.
-import * as THREE from 'three';
+import * as T from 'three';
 
 export const Fighter = (() => {
-  const T = THREE;
   const PI = Math.PI;
-  const linear = hex => new T.Color(hex).convertSRGBToLinear();
+  const linear = hex => new T.Color(hex);
 
   // ---------- Formas ----------
   const ball = (r, w = 12, h = 8) => new T.SphereGeometry(r, w, h);
@@ -70,8 +69,8 @@ export const Fighter = (() => {
   // look: armor (esmalte), trim (ribetes), plain (chapa), cloth, light, crest: 'largo' | 'ancho' | 'plumas'
   function build(environment, look, size = 1) {
     if (shared?.metal.envMap !== environment) shared = {
-      metal: new T.MeshStandardMaterial({ vertexColors: true, metalness: 0.62, roughness: 0.33, envMap: environment, envMapIntensity: 0.95 }),
-      cloth: new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, side: T.DoubleSide }),
+      metal: new T.MeshStandardMaterial({ vertexColors: true, metalness: 0.62, roughness: 0.33, envMap: environment, envMapIntensity: 0.57 }),
+      cloth: new T.MeshLambertMaterial({ vertexColors: true, side: T.DoubleSide }),
       light: new T.MeshBasicMaterial({ vertexColors: true, toneMapped: false }),
     };
     const { armor, trim, plain, cloth, light, crest } = look, dark = '#3a3541', leather = '#5a2f1c', root = new T.Group(), kit = () => workshop(shared);
