@@ -1,0 +1,7 @@
+# Netlify compila el juego con Vite y publica la carpeta dist.
+[build]
+  command = "npm run build"
+  publish = "dist"
+
+[build.environment]
+  NODE_VERSION = "24"

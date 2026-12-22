@@ -4,7 +4,7 @@
 // on: { room(código), absent(), up(nombre), data(mensaje), down(), gone(motivo) }
 //   absent avisa al invitado de que la sala no responde todavía; se sigue intentando.
 //   up se repite tras cada reconexión; gone es definitivo.
-const Net = (() => {
+export const Net = (() => {
   const LIBRARY = { src: 'https://cdnjs.cloudflare.com/ajax/libs/peerjs/1.5.4/peerjs.min.js', integrity: 'sha384-nlUQ8ZqCbvStErob+biJNzSgltf6urV3VGqhfIfzhmg9RXmpeRm76ELw0pYnKlTR' };
   const PREFIX = 'duelo-arena-', VERSION = 2, LETTERS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789', CODE = new RegExp(`^[${LETTERS}]{5}$`);
   const SILENCE = 7000, RETRY = 3000, SLOW_RETRY = 9000, GIVE_UP = 90000, FIRST_TRY = 30000;

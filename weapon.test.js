@@ -1,5 +1,7 @@
-// Ejecutar con: node --test
-const test = require('node:test'), assert = require('node:assert'), Weapon = require('./weapon.js');
+// Ejecutar con: npm test
+import { test } from 'vitest';
+import assert from 'node:assert';
+import { Weapon } from './weapon.js';
 const DT = 1 / 60, HOME = 0.28;
 const still = { fire: false, turn: 0, side: 0, pace: 0, calm: false };
 const run = (s, input, seconds) => { for (let t = 0; t < seconds; t += DT) Weapon.pose(s, input, DT); return s; };

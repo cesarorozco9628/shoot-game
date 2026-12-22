@@ -1,15 +1,15 @@
 // Permite abrir el juego sin conexión. Los archivos propios se piden primero a la red,
 // para tener siempre la última versión; los de la CDN llevan versión fija y salen de la caché.
-const CACHE = 'duelo-v7';
-const FILES = ['./', 'manifest.webmanifest', 'maps.js', 'light.js', 'sim.js', 'fighter.js', 'arena.js', 'weapon.js', 'world.js', 'sound.js', 'input.js', 'net.js', 'main.js', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-180.png'];
-const THREE = 'https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js';
+// Al compilar, vite.config.js rellena CACHE y FILES con lo que produce la compilación.
+const CACHE = 'duelo-__VERSION__';
+const FILES = __FILES__;
 const FONTS = 'https://fonts.googleapis.com/css2?family=Barlow:wght@500;700&family=Bowlby+One&display=swap';
 const CDN = ['cdnjs.cloudflare.com', 'fonts.googleapis.com', 'fonts.gstatic.com'];
 const PATIENCE = 4000; // ms de espera a la red antes de usar la copia guardada
 
 self.addEventListener('install', event => event.waitUntil((async () => {
   const cache = await caches.open(CACHE);
-  await cache.addAll([...FILES.map(f => new Request(f, { cache: 'reload' })), THREE]);
+  await cache.addAll(FILES.map(f => new Request(f, { cache: 'reload' })));
   // Las tipografías son opcionales: si fallan, el juego usa las del sistema.
   try {
     await cache.add(FONTS);

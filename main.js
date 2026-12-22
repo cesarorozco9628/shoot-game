@@ -1,4 +1,13 @@
 // Une reglas (Sim), gráficos (World), controles (Input) y red (Net): pantallas, HUD y bucle principal.
+import { Sim } from './sim.js';
+import { Maps } from './maps.js';
+import { Light } from './light.js';
+import { Weapon } from './weapon.js';
+import { World } from './world.js';
+import { Store, Sound } from './sound.js';
+import { createInput } from './input.js';
+import { Net } from './net.js';
+
 {
   const $ = id => document.getElementById(id);
   const STEP = 1 / 120, SEND = 1 / 30, calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -269,7 +278,7 @@
     await installPrompt?.prompt(); installPrompt = null;
   });
   // Dentro de otra página (un iframe) no se puede instalar ni guardar para usar sin conexión.
-  if (self === top && isSecureContext && 'serviceWorker' in navigator) {
+  if (import.meta.env.PROD && self === top && isSecureContext && 'serviceWorker' in navigator) {
     navigator.serviceWorker.register('sw.js').catch(err => console.warn('Sin modo sin conexión:', err));
     const ios = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
     $('iosInstall').hidden = !ios || installed;
@@ -517,6 +526,8 @@
     const code = location.hash.startsWith('#sala-') && Net.readCode(location.hash.slice(6));
     if (code && canPlayOnline) toInvited(code); else toMenu();
   }
+  // Solo en desarrollo: deja las piezas a mano en la consola y en las pruebas del navegador.
+  if (import.meta.env.DEV) Object.assign(window, { Sim, World, Weapon, Maps, Light, Net, game: () => game, world: () => world });
   const hot = window.claude?.hot;
   hot?.snapshot?.(() => !link && (playing() || view === 'paused') ? { game } : {});
   if (hot?.ready) hot.ready(boot); else boot(hot?.data ?? {});

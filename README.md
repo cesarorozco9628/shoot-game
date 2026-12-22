@@ -4,13 +4,16 @@
 
 ## Cómo jugar
 
-No hay que instalar ni compilar nada. Sirve la carpeta y abre <http://localhost:8000>:
+Con Node.js 22.12 o posterior, instala las dependencias una vez y arranca el servidor de desarrollo:
 
 ```bash
-python3 -m http.server 8000
+npm install
+npm run dev
 ```
 
-Hace falta conexión a internet: three.js y las tipografías se cargan desde una CDN.
+Para la versión que se publica: `npm run build` la deja en `dist/` y `npm run preview` la sirve. Netlify hace lo mismo en cada subida a `main` (ver `netlify.toml`). El modo sin conexión solo funciona en la versión compilada.
+
+Las tipografías se cargan desde Google Fonts y la conexión en línea usa PeerJS desde una CDN.
 
 | Acción | PC | Móvil |
 |---|---|---|
@@ -56,13 +59,12 @@ El juego es una PWA. Publicado en una dirección HTTPS, se instala como una apli
 - `sound.js`: sonido sintetizado y preferencias guardadas.
 - `net.js`: salas, mensajes y reconexión entre dos dispositivos.
 - `main.js`: pantallas, HUD, partida en línea y bucle principal.
-- `sw.js` y `manifest.webmanifest`: instalación y uso sin conexión.
+- `sw.js`: uso sin conexión. Al compilar, `vite.config.js` le pone la lista de archivos y la versión.
+- `public/`: manifiesto e iconos para instalar el juego.
 - `balance.js`: simula partidas completas para medir la dificultad.
 
 ## Pruebas
 
-Con Node.js 20 o posterior:
-
 ```bash
-node --test
+npm test
 ```

@@ -1,8 +1,9 @@
 // Modelo de los gladiadores. Cada zona que se anima por separado se funde en una malla por
 // acabado (metal, tela o luz) con el color en los vértices: mucho detalle y pocos dibujos.
-const Fighter = (() => {
-  const T = window.THREE;
-  if (!T) return null;
+import * as THREE from 'three';
+
+export const Fighter = (() => {
+  const T = THREE;
   const PI = Math.PI;
   const linear = hex => new T.Color(hex).convertSRGBToLinear();
 

@@ -1,9 +1,9 @@
 // Preferencias guardadas en el dispositivo y sonido sintetizado.
-const Store = {
+export const Store = {
   get(k) { try { return localStorage.getItem(k); } catch { return null; } },
   set(k, v) { try { localStorage.setItem(k, v); } catch { /* sin almacenamiento */ } },
 };
-const Sound = (() => {
+export const Sound = (() => {
   let audio = null, muted = Store.get('duelo-mudo') === '1';
   function tone({ from, to, time, type = 'square', gain = 0.12, delay = 0 }) {
     if (!audio || muted) return;

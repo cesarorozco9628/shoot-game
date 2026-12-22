@@ -1,7 +1,7 @@
 // Las arenas: cobertura, botiquín y tema visual. Todas comparten el círculo de 26 m,
 // las puertas y las salidas; la cobertura es simétrica para que el duelo sea justo.
 // pillars: cilindros {x, z, r, top}; walls: cajas {x, z, w, d, top?} alineadas con los ejes.
-const Maps = (() => {
+export const Maps = (() => {
   const four = (list, make) => list.flatMap(([x, z]) => [[x, z], [-x, z], [x, -z], [-x, -z]]
     .filter(([a, b], i, all) => all.findIndex(([c, d]) => c === a && d === b) === i).map(([a, b]) => make(a, b)));
 
@@ -52,4 +52,3 @@ const Maps = (() => {
   const resolve = (choice, random = Math.random) => choice === 'azar' ? LIST[Math.floor(random() * LIST.length) % LIST.length] : get(choice).id;
   return { LIST, get, resolve };
 })();
-if (typeof module !== 'undefined') module.exports = Maps;

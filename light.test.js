@@ -1,5 +1,7 @@
-// Ejecutar con: node --test
-const test = require('node:test'), assert = require('node:assert'), Light = require('./light.js');
+// Ejecutar con: npm test
+import { test } from 'vitest';
+import assert from 'node:assert';
+import { Light } from './light.js';
 const at = (h, m = 0) => new Date(2026, 11, 21, h, m);
 
 test('la hora automática sigue el reloj', () => {

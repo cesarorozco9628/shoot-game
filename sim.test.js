@@ -1,5 +1,7 @@
-// Ejecutar con: node --test
-const test = require('node:test'), assert = require('node:assert'), Sim = require('./sim.js');
+// Ejecutar con: npm test
+import { test } from 'vitest';
+import assert from 'node:assert';
+import { Sim } from './sim.js';
 const DT = 1 / 60;
 const playing = level => { const s = Sim.create({ level }); while (s.phase !== 'play') Sim.step(s, [{}], DT); return s; };
 

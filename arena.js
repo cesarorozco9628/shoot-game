@@ -1,9 +1,13 @@
 // La arena: cielo, luz, suelo, coberturas, muro con portones, gradas y público, según el mapa
 // (maps.js) y la hora (light.js). Todo se pinta en código (sin imágenes) y se fusiona por
 // material para dibujar poco.
-const Arena = (() => {
-  const T = window.THREE;
-  if (!T) return null;
+import * as THREE from 'three';
+import { Sim } from './sim.js';
+import { Maps } from './maps.js';
+import { Light } from './light.js';
+
+export const Arena = (() => {
+  const T = THREE;
   const TAU = Math.PI * 2;
   const color = hex => new T.Color(hex).convertSRGBToLinear();
   const mat = (hex, more = {}) => new T.MeshStandardMaterial({ color: color(hex), roughness: 0.8, ...more });

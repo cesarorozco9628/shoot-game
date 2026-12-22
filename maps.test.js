@@ -1,5 +1,8 @@
-// Ejecutar con: node --test
-const test = require('node:test'), assert = require('node:assert'), Maps = require('./maps.js'), Sim = require('./sim.js');
+// Ejecutar con: npm test
+import { test } from 'vitest';
+import assert from 'node:assert';
+import { Maps } from './maps.js';
+import { Sim } from './sim.js';
 const DT = 1 / 60;
 const same = (a, b) => Math.abs(a - b) < 1e-9;
 const pieces = m => [...m.pillars.map(p => ({ kind: 'p', ...p })), ...m.walls.map(w => ({ kind: 'w', top: 3.2, ...w }))];

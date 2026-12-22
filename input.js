@@ -1,6 +1,8 @@
 // Teclado, mouse y pantalla táctil.
 // on: { playing(), look(yaw, pitch), aimOffset(), pause(), blur(), confirm(), toggleSound() }
-function createInput(on) {
+import { Store } from './sound.js';
+
+export function createInput(on) {
   const $ = id => document.getElementById(id);
   const KEYS = {
     KeyW: 'up', ArrowUp: 'up', KeyS: 'down', ArrowDown: 'down', KeyA: 'slideLeft', KeyD: 'slideRight',

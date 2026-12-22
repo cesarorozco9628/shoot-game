@@ -1,6 +1,8 @@
 // El arma del jugador: una pistola de energía con acabado de gladiador.
 // pose() y place() son cálculos puros (se prueban en Node); build() arma el modelo en three.js.
-const Weapon = (() => {
+import * as THREE from 'three';
+
+export const Weapon = (() => {
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
   const toward = (v, goal, rate, dt) => v + (goal - v) * Math.min(1, rate * dt);
 
@@ -39,8 +41,7 @@ const Weapon = (() => {
     };
   }
 
-  const T = typeof window !== 'undefined' ? window.THREE : null;
-  if (!T) return { rest, pose, place };
+  const T = THREE;
   const color = hex => new T.Color(hex).convertSRGBToLinear();
 
   // ---------- modelo ----------
@@ -174,4 +175,3 @@ const Weapon = (() => {
 
   return { rest, pose, place, build };
 })();
-if (typeof module !== 'undefined') module.exports = Weapon;

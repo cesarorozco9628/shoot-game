@@ -1,7 +1,14 @@
 // Modelos y escenario en three.js. Solo construye objetos: no conoce las reglas.
-const World = (() => {
-  const T = window.THREE;
-  if (!T) return null;
+import * as THREE from 'three';
+import { Sim } from './sim.js';
+import { Maps } from './maps.js';
+import { Light } from './light.js';
+import { Fighter } from './fighter.js';
+import { Arena } from './arena.js';
+import { Weapon } from './weapon.js';
+
+export const World = (() => {
+  const T = THREE;
   const color = hex => new T.Color(hex).convertSRGBToLinear();
   const mat = (hex, more = {}) => new T.MeshStandardMaterial({ color: color(hex), roughness: 0.8, ...more });
   const glow = hex => new T.MeshBasicMaterial({ color: color(hex), toneMapped: false });

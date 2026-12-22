@@ -1,6 +1,8 @@
 // Reglas del juego, sin DOM ni gráficos. El estado es JSON plano.
 // Ejes: x a la derecha, z hacia la cámara. Con yaw = 0 se mira hacia -z.
-const Sim = (() => {
+import { Maps } from './maps.js';
+
+export const Sim = (() => {
   const ARENA = 26, BODY = 0.6, HEAL = 35, KIT_RESPAWN = 14;
   const EYE = 1.62, CHEST = 1.4, HUMAN_CHEST = 1.1, BOT_TOP = 2.5, WALL_TOP = 3.2, MAX_PITCH = 1.1;
   const PLAYER = { speed: 8, back: 6, side: 6.5, slowTurn: 0.8, fastTurn: 2.7, turnRamp: 0.35, cooldown: 0.27, bolt: 46, damage: 12 };
@@ -13,7 +15,7 @@ const Sim = (() => {
   const COOP = { waves: [2, 3, 3, 4, 5], botHp: 60, cooldown: 2.1, rest: 40, reviveTime: 3, reviveHp: 50, reviveRange: 2.2 };
   const GATES = [[0, -20], [-9, -19], [9, -19], [-19, -7], [19, -7], [-19, 7], [19, 7], [-9, 19], [9, 19], [0, 21]].map(([x, z]) => ({ x, z }));
   const CHARGE = 0.22; // aviso visible antes de cada disparo del rival
-  const MAPS = typeof Maps !== 'undefined' ? Maps : require('./maps.js');
+  const MAPS = Maps;
   const layout = s => MAPS.get(s.map);
 
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -384,4 +386,3 @@ const Sim = (() => {
     EYE, ARENA, BODY, WINS, COOP, PLAYER, GATES, LEVELS,
   };
 })();
-if (typeof module !== 'undefined') module.exports = Sim;

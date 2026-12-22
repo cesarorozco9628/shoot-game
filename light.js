@@ -1,6 +1,6 @@
 // Las horas del día: qué luz, cielo y niebla tiene la arena en cada una.
 // Solo datos y cálculos; arena.js los dibuja.
-const Light = (() => {
+export const Light = (() => {
   const HOURS = ['amanecer', 'dia', 'atardecer', 'noche'];
 
   // sky.stops: degradado de arriba (0) al horizonte (1); clouds: dos tonos de nubes.
@@ -56,4 +56,3 @@ const Light = (() => {
 
   return { HOURS, resolve, preset };
 })();
-if (typeof module !== 'undefined') module.exports = Light;
