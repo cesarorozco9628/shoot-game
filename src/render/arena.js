@@ -2,9 +2,9 @@
 // (maps.js) y la hora (light.js). Todo se pinta en código (sin imágenes) y se fusiona por
 // material para dibujar poco.
 import * as THREE from 'three';
-import { Sim } from './sim.js';
-import { Maps } from './maps.js';
-import { Light } from './light.js';
+import { Sim } from '../core/sim.js';
+import { Maps } from '../content/maps.js';
+import { Light } from '../content/light.js';
 
 export const Arena = (() => {
   const T = THREE;

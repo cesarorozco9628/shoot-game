@@ -1,7 +1,8 @@
 // Simula partidas completas para medir la dificultad en cada arena. Lo usan los archivos
 // balance/*.test.js, que Vitest ejecuta en paralelo.
 import assert from 'node:assert';
-import { Sim } from './sim.js';
+import { fileURLToPath } from 'node:url';
+import { Sim } from '../../src/core/sim.js';
 const DT = 1 / 60;
 
 // Jugadores artificiales: apuntan con retraso y pulso imperfecto, y se mueven de lado.
@@ -40,4 +41,4 @@ function check(name, mode = 'duel', games = 60, map = 'coliseo') {
   assert(rate.facil > 0.8); assert(rate.normal > 0.25); assert(rate.dificil < rate.normal && rate.normal <= rate.facil);
 }
 export default check;
-if (require.main === module) check(process.argv[2], process.argv[3], Number(process.argv[4]) || undefined, process.argv[5]);
+if (process.argv[1] === fileURLToPath(import.meta.url)) check(process.argv[2], process.argv[3], Number(process.argv[4]) || undefined, process.argv[5]);

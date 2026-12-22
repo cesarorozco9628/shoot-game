@@ -1,12 +1,12 @@
 import { test } from 'vitest';
 import assert from 'node:assert';
 import fs from 'node:fs';
-const html = fs.readFileSync('index.html', 'utf8'), sw = fs.readFileSync('sw.js', 'utf8');
+const html = fs.readFileSync('index.html', 'utf8'), sw = fs.readFileSync('src/platform/sw.js', 'utf8');
 const manifest = JSON.parse(fs.readFileSync('public/manifest.webmanifest', 'utf8'));
 
 test('la página carga el juego como un solo módulo, sin scripts globales', () => {
   const scripts = [...html.matchAll(/<script[^>]*>/g)].map(m => m[0]);
-  assert.deepEqual(scripts, ['<script type="module" src="./main.js">']);
+  assert.deepEqual(scripts, ['<script type="module" src="./src/app/main.js">']);
 });
 
 test('lo que enlaza la página existe en public', () => {
@@ -26,6 +26,6 @@ test('los iconos del manifiesto tienen el tamaño declarado', () => {
 });
 
 test('el escenario no descarga imágenes: todo se pinta en código', () => {
-  const arena = fs.readFileSync('arena.js', 'utf8');
+  const arena = fs.readFileSync('src/render/arena.js', 'utf8');
   assert.doesNotMatch(arena, /textures\/|\.(jpe?g|png|webp|hdr)\b|TextureLoader/);
 });

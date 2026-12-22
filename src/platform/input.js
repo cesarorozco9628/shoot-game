@@ -1,6 +1,6 @@
 // Teclado, mouse y pantalla táctil.
 // on: { playing(), look(yaw, pitch), aimOffset(), pause(), blur(), confirm(), toggleSound() }
-import { Store } from './sound.js';
+import { Store } from './storage.js';
 
 export function createInput(on) {
   const $ = id => document.getElementById(id);

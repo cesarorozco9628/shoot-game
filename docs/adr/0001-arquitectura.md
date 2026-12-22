@@ -39,7 +39,7 @@ src/
 **Reglas de dependencia**
 - `core` no importa nada de fuera de `core` y de `content`.
 - `render`, `ui` y `platform` leen el estado de `core`, pero `core` nunca los importa.
-- Las reglas se comprueban en las pruebas con dependency-cruiser o con ESLint.
+- Las reglas se comprueban en `tests/layers.test.js`, sin dependencias añadidas.
 
 **Cada modo de juego es un objeto con la misma interfaz:**
 `{ create, foes, roundOver, winner, hud }`.
@@ -117,7 +117,7 @@ Solo hace falta para más de 2 jugadores, emparejamiento con desconocidos o prot
 ## Pasos (cada uno se publica y las 67 pruebas siguen pasando)
 
 1. [x] Añadir Vite, `package.json` y `netlify.toml`, cambiar los scripts globales por `import`/`export` sin tocar la lógica, y pasar las pruebas a Vitest.
-2. [ ] Mover los archivos a la estructura de capas y añadir la prueba de dependencias.
+2. [x] Mover los archivos a la estructura de capas y añadir la prueba de dependencias.
 3. [ ] Dividir `main.js` en `app/session`, `ui/screens`, `ui/hud`, `ui/radar` y `platform/net`.
 4. [ ] Sacar los modos a `core/modes/` y quitar las condiciones `mode === …`.
 5. [ ] Cambiar `sw.js` por `vite-plugin-pwa`.

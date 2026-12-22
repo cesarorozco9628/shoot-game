@@ -1,6 +1,6 @@
 // Reglas del juego, sin DOM ni gráficos. El estado es JSON plano.
 // Ejes: x a la derecha, z hacia la cámara. Con yaw = 0 se mira hacia -z.
-import { Maps } from './maps.js';
+import { Maps } from '../content/maps.js';
 
 export const Sim = (() => {
   const ARENA = 26, BODY = 0.6, HEAL = 35, KIT_RESPAWN = 14;

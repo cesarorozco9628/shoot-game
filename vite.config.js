@@ -20,7 +20,7 @@ function offline() {
       const hash = createHash('sha256');
       for (const name of built.sort()) { const b = bundle[name]; hash.update(name).update(b.type === 'chunk' ? b.code : b.source); }
       for (const f of pub) hash.update(f).update(fs.readFileSync(path.join('public', f)));
-      const source = fs.readFileSync('sw.js', 'utf8');
+      const source = fs.readFileSync('src/platform/sw.js', 'utf8');
       if (!source.includes('__VERSION__') || !source.includes('__FILES__')) throw new Error('sw.js ya no tiene __VERSION__ y __FILES__');
       const code = source.replace('__VERSION__', hash.digest('hex').slice(0, 10)).replace('__FILES__', JSON.stringify(list.filter(f => f !== 'icons/icon.svg')));
       this.emitFile({ type: 'asset', fileName: 'sw.js', source: code });

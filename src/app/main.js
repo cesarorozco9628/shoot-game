@@ -1,12 +1,13 @@
 // Une reglas (Sim), gráficos (World), controles (Input) y red (Net): pantallas, HUD y bucle principal.
-import { Sim } from './sim.js';
-import { Maps } from './maps.js';
-import { Light } from './light.js';
-import { Weapon } from './weapon.js';
-import { World } from './world.js';
-import { Store, Sound } from './sound.js';
-import { createInput } from './input.js';
-import { Net } from './net.js';
+import { Sim } from '../core/sim.js';
+import { Maps } from '../content/maps.js';
+import { Light } from '../content/light.js';
+import { Weapon } from '../render/weapon.js';
+import { World } from '../render/world.js';
+import { Store } from '../platform/storage.js';
+import { Sound } from '../platform/sound.js';
+import { createInput } from '../platform/input.js';
+import { Net } from '../platform/net.js';
 
 {
   const $ = id => document.getElementById(id);

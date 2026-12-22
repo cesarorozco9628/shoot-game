@@ -47,21 +47,23 @@ El juego es una PWA. Publicado en una dirección HTTPS, se instala como una apli
 
 ## Código
 
+El código está en `src/`, en capas. Cada capa solo puede importar las que se indican; `tests/layers.test.js` lo comprueba.
+
+| Capa | Qué contiene | Puede importar |
+|---|---|---|
+| `content/` | Datos: `maps.js` (arenas: cobertura, botiquín y tema) y `light.js` (horas del día) | nada |
+| `core/` | `sim.js`: reglas, colisiones e IA de los robots, sin navegador ni dibujo | `content` |
+| `render/` | three.js: `arena.js` (escenario pintado en código), `fighter.js` (gladiadores), `weapon.js` (arma) y `world.js` (actores y efectos) | `core`, `content` |
+| `platform/` | Navegador: `input.js` (controles), `sound.js`, `storage.js` (preferencias), `net.js` (salas y reconexión) y `sw.js` (uso sin conexión) | `core`, `content` |
+| `app/` | `main.js`: pantallas, HUD, partida en línea y bucle principal | todas |
+
+Fuera de `src/`:
+
 - `index.html`: página, menú y HUD.
-- `sim.js`: reglas, colisiones e IA de los robots, sin dependencias del navegador.
-- `fighter.js`: modelo de los gladiadores.
-- `arena.js`: el coliseo (cielo, luz, suelo, coberturas, muro con portones, palco, gradas, público y polvo), pintado en código.
-- `maps.js`: las arenas (Coliseo, Jardín del emperador y Cantera): cobertura, botiquín y tema.
-- `light.js`: las horas del día (amanecer, día, atardecer y noche) y la hora automática.
-- `weapon.js`: el arma del jugador (modelo, carga y movimiento).
-- `world.js`: actores y efectos en three.js.
-- `input.js`: teclado, mouse y pantalla táctil.
-- `sound.js`: sonido sintetizado y preferencias guardadas.
-- `net.js`: salas, mensajes y reconexión entre dos dispositivos.
-- `main.js`: pantallas, HUD, partida en línea y bucle principal.
-- `sw.js`: uso sin conexión. Al compilar, `vite.config.js` le pone la lista de archivos y la versión.
 - `public/`: manifiesto e iconos para instalar el juego.
-- `balance.js`: simula partidas completas para medir la dificultad.
+- `vite.config.js`: compilación; pone en `sw.js` la lista de archivos y la versión.
+- `tests/`: pruebas de la página, de las capas y de la dificultad (`tests/balance/`). Las demás están junto a su archivo.
+- `docs/adr/`: decisiones de arquitectura y próximos pasos.
 
 ## Pruebas
 
