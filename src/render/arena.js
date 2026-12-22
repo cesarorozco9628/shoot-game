@@ -1,10 +1,10 @@
 // La arena: cielo, luz, suelo, coberturas, muro con portones, gradas y público, según el mapa
-// (maps.js) y la hora (light.js). Todo se pinta en código (sin imágenes) y se fusiona por
+// (maps.ts) y la hora (light.ts). Todo se pinta en código (sin imágenes) y se fusiona por
 // material para dibujar poco.
 import * as THREE from 'three';
-import { Sim } from '../core/sim.js';
-import { Maps } from '../content/maps.js';
-import { Light } from '../content/light.js';
+import { Sim } from '../core/sim.ts';
+import { Maps } from '../content/maps.ts';
+import { Light } from '../content/light.ts';
 
 export const Arena = (() => {
   const T = THREE;
@@ -394,7 +394,7 @@ export const Arena = (() => {
       gold.push(flat(new T.CylinderGeometry(0.55, 0.55, 0.04, 24), at(x * (R - 0.17), 1.85, z * (R - 0.17), face, Math.PI / 2)));
     });
 
-    // Gradas: el mismo perfil escalonado que usa sim.js para los choques.
+    // Gradas: el mismo perfil escalonado que usa sim.ts para los choques.
     const steps = [new T.Vector2(R, 3.4)];
     for (let i = 0; i < 7; i++) { const r = R + 0.8 + i * 1.7, y = 3.4 + i * 1.15; steps.push(new T.Vector2(r, y), new T.Vector2(r, y + 1.15)); }
     steps.push(new T.Vector2(R + 13, 11.45));
@@ -545,7 +545,7 @@ export const Arena = (() => {
     };
   }
 
-  // mapId: maps.js; hourId: light.js. Todo cuelga de group; dispose() lo quita y libera.
+  // mapId: maps.ts; hourId: light.ts. Todo cuelga de group; dispose() lo quita y libera.
   function build(scene, renderer, mapId = 'coliseo', hourId = 'atardecer') {
     const L = Maps.get(mapId), TH = THEMES[L.theme], P = Light.preset(hourId), group = new T.Group();
     scene.add(group);

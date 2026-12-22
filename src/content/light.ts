@@ -1,12 +1,24 @@
 // Las horas del día: qué luz, cielo y niebla tiene la arena en cada una.
 // Solo datos y cálculos; arena.js los dibuja.
+export type HourId = 'amanecer' | 'dia' | 'atardecer' | 'noche';
+type Vec = [number, number, number];
+export interface HourPreset {
+  sky: { stops: [number, string][]; clouds: [string, string] };
+  disc: { at: Vec; size: number; color: string };
+  sun: { at: Vec; color: string; intensity: number };
+  hemi: { sky: string; ground: string; intensity: number };
+  fog: { color: string; near: number; far: number };
+  exposure: number; fires: number; stars: boolean;
+  glow: [string, string];
+}
+
 export const Light = (() => {
-  const HOURS = ['amanecer', 'dia', 'atardecer', 'noche'];
+  const HOURS: HourId[] = ['amanecer', 'dia', 'atardecer', 'noche'];
 
   // sky.stops: degradado de arriba (0) al horizonte (1); clouds: dos tonos de nubes.
   // disc: el sol o la luna pintados en el cielo. sun: la luz que da sombras.
   // fires: 0..1, cuánto lucen braseros y antorchas. stars: cielo estrellado.
-  const PRESETS = {
+  const PRESETS: Record<HourId, HourPreset> = {
     amanecer: {
       sky: { stops: [[0, '#2b4f7a'], [0.45, '#8fa6c8'], [0.72, '#f5c3c8'], [0.9, '#ffcaa4'], [1, '#f2a0a0']], clouds: ['#ffd8e650', '#c4b6e050'] },
       disc: { at: [110, 42, -100], size: 13, color: '#ffe2c8' },
@@ -45,14 +57,14 @@ export const Light = (() => {
     },
   };
 
-  function resolve(choice, date = new Date()) {
+  function resolve(choice: unknown, date = new Date()): HourId {
     if (choice === 'auto') {
       const h = date.getHours();
       return h >= 5 && h < 8 ? 'amanecer' : h >= 8 && h < 17 ? 'dia' : h >= 17 && h < 20 ? 'atardecer' : 'noche';
     }
-    return HOURS.includes(choice) ? choice : 'atardecer';
+    return HOURS.includes(choice as HourId) ? choice as HourId : 'atardecer';
   }
-  const preset = id => JSON.parse(JSON.stringify(PRESETS[resolve(id)]));
+  const preset = (id: unknown): HourPreset => JSON.parse(JSON.stringify(PRESETS[resolve(id)]));
 
   return { HOURS, resolve, preset };
 })();

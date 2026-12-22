@@ -2,7 +2,7 @@
 // balance/*.test.js, que Vitest ejecuta en paralelo.
 import assert from 'node:assert';
 import { fileURLToPath } from 'node:url';
-import { Sim } from '../../src/core/sim.js';
+import { Sim } from '../../src/core/sim.ts';
 const DT = 1 / 60;
 
 // Jugadores artificiales: apuntan con retraso y pulso imperfecto, y se mueven de lado.

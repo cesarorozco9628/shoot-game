@@ -1,9 +1,9 @@
 // Sesiones completas sin navegador: pantallas, red, sonido y dibujo son de mentira.
 import { test } from 'vitest';
 import assert from 'node:assert';
-import { Sim } from '../core/sim.js';
+import { Sim } from '../core/sim.ts';
 import { message } from '../ui/hud.js';
-import { createState } from './state.js';
+import { createState } from './state.ts';
 import { createSession } from './session.js';
 
 function player({ choices = {}, hash = '', net = {} } = {}) {

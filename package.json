@@ -4,17 +4,19 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "vite build",
+    "build": "tsc && vite build",
+    "types": "tsc",
     "preview": "vite preview",
     "test": "vitest run"
   },
   "engines": {
-    "node": ">=22.12"
+    "node": ">=22.18"
   },
   "dependencies": {
     "three": "^0.128.0"
   },
   "devDependencies": {
+    "typescript": "^7.1.2",
     "vite": "^8.4.5",
     "vitest": "^5.1.2"
   }

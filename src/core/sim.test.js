@@ -1,8 +1,8 @@
 // Ejecutar con: npm test
 import { test } from 'vitest';
 import assert from 'node:assert';
-import { Sim } from './sim.js';
-import { coop } from './modes/coop.js';
+import { Sim } from './sim.ts';
+import { coop } from './modes/coop.ts';
 const DT = 1 / 60;
 const playing = level => { const s = Sim.create({ level }); while (s.phase !== 'play') Sim.step(s, [{}], DT); return s; };
 

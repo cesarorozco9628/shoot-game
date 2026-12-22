@@ -1,5 +1,5 @@
 // Mueve un personaje hacia su estado: camina, se inclina, dispara y cae.
-import { Sim } from '../core/sim.js';
+import { Sim } from '../core/sim.ts';
 
 // Los que llegan por la red avanzan suavizados (smooth).
 export function drawBody(a, e, dt, { calm, clock, running }, smooth) {

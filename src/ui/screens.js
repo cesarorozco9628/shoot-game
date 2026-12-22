@@ -1,6 +1,6 @@
 // El panel: menú, sala, pausa y resultado. Enseña lo que le dicen y avisa de lo que se pulsa.
-import { Sim } from '../core/sim.js';
-import { Modes } from '../core/modes/index.js';
+import { Sim } from '../core/sim.ts';
+import { Modes } from '../core/modes/index.ts';
 
 const $ = id => document.getElementById(id);
 export function createScreens(s) {

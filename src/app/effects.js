@@ -1,6 +1,6 @@
 // Reacciones a lo que ocurre en la partida: sonido, chispas y efectos en pantalla.
-import { Sim } from '../core/sim.js';
-import { Modes } from '../core/modes/index.js';
+import { Sim } from '../core/sim.ts';
+import { Modes } from '../core/modes/index.ts';
 
 export function createEffects({ s, sound, over }) {
   const { fx } = s, { tone, noise } = sound;

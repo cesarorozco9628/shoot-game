@@ -1,13 +1,18 @@
 // Las arenas: cobertura, botiquín y tema visual. Todas comparten el círculo de 26 m,
 // las puertas y las salidas; la cobertura es simétrica para que el duelo sea justo.
 // pillars: cilindros {x, z, r, top}; walls: cajas {x, z, w, d, top?} alineadas con los ejes.
+export interface Pillar { x: number; z: number; r: number; top: number }
+export interface Wall { x: number; z: number; w: number; d: number; top?: number }
+export type MapId = 'coliseo' | 'jardin' | 'cantera';
+export interface ArenaMap { id: MapId; name: string; theme: string; kit: { x: number; z: number }; pillars: Pillar[]; walls: Wall[] }
+
 export const Maps = (() => {
-  const four = (list, make) => list.flatMap(([x, z]) => [[x, z], [-x, z], [x, -z], [-x, -z]]
+  const four = <T>(list: [number, number][], make: (x: number, z: number) => T): T[] => list.flatMap(([x, z]) => ([[x, z], [-x, z], [x, -z], [-x, -z]] as [number, number][])
     .filter(([a, b], i, all) => all.findIndex(([c, d]) => c === a && d === b) === i).map(([a, b]) => make(a, b)));
 
-  const MAPS = {
+  const MAPS: Record<MapId, ArenaMap> = {
     coliseo: {
-      name: 'Coliseo', theme: 'coliseo', kit: { x: 0, z: 0 },
+      id: 'coliseo', name: 'Coliseo', theme: 'coliseo', kit: { x: 0, z: 0 },
       pillars: [
         ...four([[6, 6]], (x, z) => ({ x, z, r: 1.1, top: 6.2 })),
         ...four([[14, 13]], (x, z) => ({ x, z, r: 1.4, top: 7.7 })),
@@ -18,7 +23,7 @@ export const Maps = (() => {
       ],
     },
     jardin: {
-      name: 'Jardín del emperador', theme: 'jardin', kit: { x: 4.2, z: 0 },
+      id: 'jardin', name: 'Jardín del emperador', theme: 'jardin', kit: { x: 4.2, z: 0 },
       pillars: [
         { x: 0, z: 0, r: 1.5, top: 1.2 },                               // fuente baja: se ve por encima
         ...four([[6, 6]], (x, z) => ({ x, z, r: 0.9, top: 2.8 })),       // cipreses recortados
@@ -32,7 +37,7 @@ export const Maps = (() => {
       ],
     },
     cantera: {
-      name: 'Cantera', theme: 'cantera', kit: { x: 0, z: 0 },
+      id: 'cantera', name: 'Cantera', theme: 'cantera', kit: { x: 0, z: 0 },
       pillars: [
         ...four([[10, 10]], (x, z) => ({ x, z, r: 2.2, top: 3.6 })),
         ...four([[18, 0]], (x, z) => ({ x, z, r: 2.4, top: 4 })),
@@ -44,11 +49,11 @@ export const Maps = (() => {
       ],
     },
   };
-  for (const [id, m] of Object.entries(MAPS)) m.id = id;
 
-  const LIST = Object.keys(MAPS);
-  const get = id => MAPS[id] || MAPS.coliseo;
+  const LIST = Object.keys(MAPS) as MapId[];
+  const isMap = (id: unknown): id is MapId => LIST.includes(id as MapId);
+  const get = (id: unknown) => MAPS[isMap(id) ? id : 'coliseo'];
   // choice: un id o 'azar'; random: función que da [0, 1).
-  const resolve = (choice, random = Math.random) => choice === 'azar' ? LIST[Math.floor(random() * LIST.length) % LIST.length] : get(choice).id;
+  const resolve = (choice: unknown, random = Math.random): MapId => choice === 'azar' ? LIST[Math.floor(random() * LIST.length) % LIST.length] : get(choice).id;
   return { LIST, get, resolve };
 })();

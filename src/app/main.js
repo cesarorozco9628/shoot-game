@@ -1,5 +1,5 @@
 // Une las piezas y las pone en marcha: estado, dibujo, controles, pantallas, sesión y bucle principal.
-import { Sim } from '../core/sim.js';
+import { Sim } from '../core/sim.ts';
 import { World } from '../render/world.js';
 import { createView } from '../render/view.js';
 import { Store } from '../platform/storage.js';
@@ -10,7 +10,7 @@ import { createInput } from '../platform/input.js';
 import { setupInstall } from '../platform/install.js';
 import { createScreens } from '../ui/screens.js';
 import { createHud } from '../ui/hud.js';
-import { createState } from './state.js';
+import { createState } from './state.ts';
 import { createSession } from './session.js';
 
 const standalone = self === top;

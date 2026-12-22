@@ -34,7 +34,7 @@ function problems(file, source) {
 }
 
 test('cada capa importa solo lo que tiene permitido', () => {
-  const files = fs.readdirSync('src', { recursive: true }).map(f => f.split(path.sep).join('/')).filter(f => f.endsWith('.js') && !f.endsWith('.test.js'));
+  const files = fs.readdirSync('src', { recursive: true }).map(f => f.split(path.sep).join('/')).filter(f => /\.[jt]s$/.test(f) && !/\.test\.[jt]s$/.test(f));
   assert(files.length > 10, 'no se encontraron los archivos de src');
   assert.deepEqual(files.flatMap(f => problems(f, fs.readFileSync('src/' + f, 'utf8'))), []);
 });
@@ -50,6 +50,7 @@ test('la vigilancia detecta las infracciones', () => {
   bad('platform/net.js', "const w = import('../render/world.js');");
   bad('core/sim.js', "import {\n  World,\n} from '../render/world.js';");
   bad('core/sim.js', "export { World } from '../render/world.js';");
+  bad('core/sim.ts', "import type { State } from '../app/state.ts';");
   bad('suelto.js', '');
   assert.deepEqual(problems('core/modes/duel.js', "// window\nimport { Maps } from '../../content/maps.js';\nimport { Sim } from '../sim.js';"), []);
 });

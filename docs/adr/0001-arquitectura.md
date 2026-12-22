@@ -41,7 +41,7 @@ src/
 - `render`, `ui` y `platform` leen el estado de `core`, pero `core` nunca los importa.
 - Las reglas se comprueban en `tests/layers.test.js`, sin dependencias añadidas.
 
-**Cada modo de juego es un objeto con la misma forma,** descrita en `core/modes/index.js`: sus datos, sus reglas de ronda y sus textos.
+**Cada modo de juego es un objeto con la misma forma,** descrita en `Mode` (`core/types.ts`): sus datos, sus reglas de ronda y sus textos.
 Para añadir un modo basta con añadir un archivo en `core/modes/` y ponerlo en la lista.
 
 ## Opciones consideradas
@@ -64,7 +64,7 @@ Ventaja: nada que migrar. Desventaja: no permite actualizar three.js, y cada fun
 
 **Ventajas**
 - `import` explícitos y three.js actual desde npm.
-- `vite-plugin-pwa` genera la lista de caché sola.
+- La compilación genera la lista de caché sola.
 - Errores de tipo antes de publicar.
 - Vitest para las pruebas.
 
@@ -119,6 +119,6 @@ Solo hace falta para más de 2 jugadores, emparejamiento con desconocidos o prot
 2. [x] Mover los archivos a la estructura de capas y añadir la prueba de dependencias.
 3. [x] Dividir `main.js` en `app/` (estado, sesión, en línea y efectos), `ui/` (pantallas, HUD y radar), `render/view` y `platform/` (dirección e instalación).
 4. [x] Sacar los modos a `core/modes/` y quitar las condiciones `mode === …`.
-5. [ ] Cambiar `sw.js` por `vite-plugin-pwa`.
-6. [ ] Pasar a TypeScript, empezando por `core` (estado y mensajes de red).
+5. [x] Generar sola la caché sin conexión. Lo hace un complemento propio en `vite.config.js` desde el paso 1, así que `vite-plugin-pwa` no hace falta.
+6. [x] Pasar a TypeScript `content`, `core`, el estado compartido y los mensajes de red. `render`, `ui`, `platform` y el resto de `app` siguen en JavaScript y se pasan cuando haya que tocarlos.
 7. [ ] Actualizar three.js a la versión actual y revisar el aspecto con fotos.

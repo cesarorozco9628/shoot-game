@@ -1,31 +1,37 @@
 // Reglas del juego, sin DOM ni gráficos. El estado es JSON plano.
 // Ejes: x a la derecha, z hacia la cámara. Con yaw = 0 se mira hacia -z.
-import { Maps } from '../content/maps.js';
-import { GATES, alive, clamp, dist, wrap, yawTo } from './common.js';
-import { Modes } from './modes/index.js';
+import { Maps } from '../content/maps.ts';
+import { GATES, alive, clamp, dist, wrap, yawTo } from './common.ts';
+import { Modes } from './modes/index.ts';
+import type { ArenaMap, Pillar, Wall } from '../content/maps.ts';
+import type { Bot, Fighter, Game, Input, Kind, Level, Player, Point, Ray } from './types.ts';
+
+type Cell = [number, number];           // celda de la rejilla
+type Span = readonly [number, number];  // tramo de un rayo: entrada y salida
+interface Options { mode?: string; level?: Level; map?: string; hour?: unknown; id?: number }
 
 export const Sim = (() => {
   const ARENA = 26, BODY = 0.6, HEAL = 35, KIT_RESPAWN = 14;
   const EYE = 1.62, CHEST = 1.4, HUMAN_CHEST = 1.1, BOT_TOP = 2.5, WALL_TOP = 3.2, MAX_PITCH = 1.1;
   const PLAYER = { speed: 8, back: 6, side: 6.5, slowTurn: 0.8, fastTurn: 2.7, turnRamp: 0.35, cooldown: 0.27, bolt: 46, damage: 12 };
-  const LEVELS = {
+  interface Skill { speed: number; turn: number; error: number; react: number; cooldown: number; bolt: number; damage: number; lead: number }
+  const LEVELS: Record<Level, Skill> = {
     facil:   { speed: 4.1, turn: 2.6, error: 0.085, react: 0.70, cooldown: 0.95, bolt: 24, damage: 8, lead: 0.5 },
     normal:  { speed: 5.0, turn: 3.6, error: 0.064, react: 0.44, cooldown: 0.70, bolt: 29, damage: 10, lead: 0.66 },
     dificil: { speed: 5.4, turn: 4.2, error: 0.060, react: 0.38, cooldown: 0.60, bolt: 32, damage: 11, lead: 0.75 },
   };
   const CHARGE = 0.22; // aviso visible antes de cada disparo del rival
-  const MAPS = Maps;
-  const layout = s => MAPS.get(s.map);
+  const layout = (s: Game) => Maps.get(s.map);
 
   // Un rayo {x,y,z,dx,dy,dz} (dirección unitaria) contra volúmenes verticales que nacen
   // en el suelo. Cada función devuelve el tramo [entrada, salida] que queda dentro.
-  const MISS = [Infinity, -Infinity];
-  function slab(o, d, min, max) {
+  const MISS: Span = [Infinity, -Infinity];
+  function slab(o: number, d: number, min: number, max: number): Span {
     if (Math.abs(d) < 1e-9) return o < min || o > max ? MISS : [-Infinity, Infinity];
     const a = (min - o) / d, b = (max - o) / d;
     return a < b ? [a, b] : [b, a];
   }
-  function circle(q, c, r) {
+  function circle(q: Ray, c: Point, r: number): Span {
     const ox = q.x - c.x, oz = q.z - c.z, a = q.dx * q.dx + q.dz * q.dz, k = ox * ox + oz * oz - r * r;
     if (a < 1e-9) return k > 0 ? MISS : [-Infinity, Infinity];
     const b = ox * q.dx + oz * q.dz, disc = b * b - a * k;
@@ -33,25 +39,25 @@ export const Sim = (() => {
     const root = Math.sqrt(disc);
     return [(-b - root) / a, (-b + root) / a];
   }
-  function enter(...spans) {
+  function enter(...spans: Span[]) {
     const near = Math.max(0, ...spans.map(t => t[0])), far = Math.min(...spans.map(t => t[1]));
     return near <= far ? near : Infinity;
   }
-  const rayColumn = (q, c, r, h) => enter(circle(q, c, r), slab(q.y, q.dy, 0, h));
-  const rayWall = (q, w, pad) => enter(slab(q.x, q.dx, w.x - w.w / 2 - pad, w.x + w.w / 2 + pad), slab(q.z, q.dz, w.z - w.d / 2 - pad, w.z + w.d / 2 + pad), slab(q.y, q.dy, 0, w.top ?? WALL_TOP));
+  const rayColumn = (q: Ray, c: Point, r: number, h: number) => enter(circle(q, c, r), slab(q.y, q.dy, 0, h));
+  const rayWall = (q: Ray, w: Wall, pad: number) => enter(slab(q.x, q.dx, w.x - w.w / 2 - pad, w.x + w.w / 2 + pad), slab(q.z, q.dz, w.z - w.d / 2 - pad, w.z + w.d / 2 + pad), slab(q.y, q.dy, 0, w.top ?? WALL_TOP));
   // L: la arena de la partida (layout).
-  function rayCover(L, q, pad = 0) {
+  function rayCover(L: { pillars: Pillar[]; walls: Wall[] }, q: Ray, pad = 0) {
     let t = Infinity;
     for (const p of L.pillars) t = Math.min(t, rayColumn(q, p, p.r + pad, p.top));
     for (const w of L.walls) t = Math.min(t, rayWall(q, w, pad));
     return t;
   }
-  function sees(s, a, b, pad = 0.1) {
+  function sees(s: Game, a: Point, b: Point, pad = 0.1) {
     const d = dist(a, b) || 1e-6;
     return rayCover(layout(s), { x: a.x, y: 1.5, z: a.z, dx: (b.x - a.x) / d, dy: 0, dz: (b.z - a.z) / d }, pad) >= d;
   }
 
-  function collide(s, p) {
+  function collide(s: Game, p: Point) {
     const L = layout(s);
     for (const c of L.pillars) {
       const d = dist(p, c), min = c.r + BODY;
@@ -70,22 +76,23 @@ export const Sim = (() => {
   }
 
   // Navegación de los robots: mapa de distancias sobre una rejilla de 1 m, una por arena.
-  const N = ARENA * 2 + 1, id = (i, j) => j * N + i, grids = {};
-  function grid(L) {
-    if (grids[L.id]) return grids[L.id];
+  const N = ARENA * 2 + 1, id = (i: number, j: number) => j * N + i, grids: Partial<Record<string, Uint8Array>> = {};
+  function grid(L: ArenaMap) {
+    const known = grids[L.id];
+    if (known) return known;
     const free = new Uint8Array(N * N);
     for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
       const p = { x: i - ARENA, z: j - ARENA };
-      free[id(i, j)] = Math.hypot(p.x, p.z) < ARENA - 1
+      free[id(i, j)] = +(Math.hypot(p.x, p.z) < ARENA - 1
         && L.pillars.every(c => dist(p, c) > c.r + BODY + 0.15)
-        && L.walls.every(w => Math.max(Math.abs(p.x - w.x) - w.w / 2, Math.abs(p.z - w.z) - w.d / 2) > BODY + 0.15);
+        && L.walls.every(w => Math.max(Math.abs(p.x - w.x) - w.w / 2, Math.abs(p.z - w.z) - w.d / 2) > BODY + 0.15));
     }
     return (grids[L.id] = free);
   }
-  const SIDES = [[1, 0], [-1, 0], [0, 1], [0, -1]];
-  const AROUND = [...SIDES, [1, 1], [1, -1], [-1, 1], [-1, -1]];
-  function nearestFree(free, p) {
-    let best = null, bd = Infinity;
+  const SIDES: Cell[] = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+  const AROUND: Cell[] = [...SIDES, [1, 1], [1, -1], [-1, 1], [-1, -1]];
+  function nearestFree(free: Uint8Array, p: Point): Cell {
+    let best: Cell = [ARENA, ARENA], bd = Infinity;
     for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) if (free[id(i, j)]) {
       const d = Math.hypot(i - ARENA - p.x, j - ARENA - p.z);
       if (d < bd) { bd = d; best = [i, j]; }
@@ -93,8 +100,8 @@ export const Sim = (() => {
     return best;
   }
   // Distancia en pasos desde la meta a cada celda libre (-1 si no se llega).
-  function field(free, goal) {
-    const [gi, gj] = nearestFree(free, goal), map = new Int32Array(N * N).fill(-1), queue = [[gi, gj]];
+  function field(free: Uint8Array, goal: Point) {
+    const [gi, gj] = nearestFree(free, goal), map = new Int32Array(N * N).fill(-1), queue: Cell[] = [[gi, gj]];
     map[id(gi, gj)] = 0;
     for (let q = 0; q < queue.length; q++) {
       const [i, j] = queue[q];
@@ -106,15 +113,15 @@ export const Sim = (() => {
     }
     return map;
   }
-  function reach(s, from, goal) {
+  function reach(s: Game, from: Point, goal: Point) {
     const free = grid(layout(s)), [i, j] = nearestFree(free, from);
     return field(free, goal)[id(i, j)] >= 0;
   }
-  function nextStep(s, from, goal) {
+  function nextStep(s: Game, from: Point, goal: Point): Point {
     const free = grid(layout(s)), map = field(free, goal);
     let [i, j] = nearestFree(free, from);
     for (let n = 0; n < 2; n++) {
-      let best = map[id(i, j)], to = null;
+      let best = map[id(i, j)], to: Cell | null = null;
       for (const [a, b] of AROUND) {
         const u = i + a, v = j + b;
         if (u < 0 || v < 0 || u >= N || v >= N || !free[id(u, v)]) continue;
@@ -131,38 +138,43 @@ export const Sim = (() => {
   // s.players y s.bots son listas; quien tiene hp 0 está caído. s.winner vale 0 si ganan
   // los jugadores (o el jugador 0 si son rivales) y 1 en el otro caso. Lo propio de cada
   // modo (salidas, robots, cuándo termina) está en modes/.
-  const foes = (s, i) => alive(Modes.of(s).versus ? s.players.filter((_, j) => j !== i) : s.bots);
+  const foes = (s: Game, i: number) => alive<Fighter>(Modes.of(s).versus ? s.players.filter((_, j) => j !== i) : s.bots);
 
-  function placeRound(s) {
+  function placeRound(s: Game) {
     const mode = Modes.of(s);
     s.bots = []; mode.place(s);
     s.bolts = []; s.kit = { ...layout(s).kit, wait: 0 };
     s.phase = 'countdown'; s.t = mode.countdown;
   }
-  // map: id de arena (maps.js); hour: id de hora de luz, solo para el dibujo.
-  function create({ mode = 'duel', level = 'normal', map = 'coliseo', hour = 'atardecer', id = 0 } = {}) {
-    const s = { id, mode: Modes.get(mode).id, level, map: MAPS.get(map).id, hour: typeof hour === 'string' ? hour : 'atardecer', score: [0, 0], round: 1, epoch: 0, winner: 0, events: [], time: 0 };
+  // map: id de arena (maps.ts); hour: id de hora de luz, solo para el dibujo.
+  function create({ mode = 'duel', level = 'normal', map = 'coliseo', hour = 'atardecer', id = 0 }: Options = {}): Game {
+    const arena = Maps.get(map);
+    const s: Game = {
+      id, mode: Modes.get(mode).id, level, map: arena.id, hour: typeof hour === 'string' ? hour as Game['hour'] : 'atardecer',
+      score: [0, 0], round: 1, epoch: 0, winner: 0, events: [], time: 0,
+      bots: [], players: [], bolts: [], kit: { ...arena.kit, wait: 0 }, phase: 'countdown', t: 0,
+    };
     placeRound(s);
     return s;
   }
 
   // ---------- Jugadores ----------
-  function fire(s, kind, by, yaw, pitch, y, speed) {
+  function fire(s: Game, kind: Kind, by: number, yaw: number, pitch: number, y: number, speed: number) {
     const p = (kind === 'player' ? s.players : s.bots)[by], flat = Math.cos(pitch);
     s.bolts.push({ x: p.x, y, z: p.z, dx: -Math.sin(yaw) * flat, dy: Math.sin(pitch), dz: -Math.cos(yaw) * flat, speed, kind, by, life: 2.5, age: 0 });
     s.events.push({ type: 'shot', kind, by, x: p.x, z: p.z });
   }
 
   // Velocidad en el mundo: avance (vel) más desplazamiento lateral (side).
-  function velocity(p) {
+  function velocity(p: Player): Point {
     const sin = Math.sin(p.yaw), cos = Math.cos(p.yaw);
     return { x: -sin * p.vel + cos * p.side, z: -cos * p.vel - sin * p.side };
   }
 
-  const canWalk = (s, i) => s.players[i].hp > 0 && (s.phase === 'play' || Modes.of(s).roams(s));
+  const canWalk = (s: Game, i: number) => s.players[i].hp > 0 && (s.phase === 'play' || Modes.of(s).roams(s));
 
   // Giro directo de la vista (mouse o dedo), en radianes.
-  function look(s, i, yaw, pitch) {
+  function look(s: Game, i: number, yaw: number, pitch: number) {
     if (s.phase !== 'play' && s.phase !== 'countdown' && !Modes.of(s).roams(s)) return;
     const p = s.players[i];
     p.yaw = wrap(p.yaw + yaw);
@@ -170,9 +182,9 @@ export const Sim = (() => {
   }
 
   // Desvío entre la mira y el enemigo visible más centrado; null si no hay ninguno.
-  function aimOffset(s, i) {
+  function aimOffset(s: Game, i: number) {
     const p = s.players[i], chest = Modes.of(s).versus ? HUMAN_CHEST : CHEST;
-    let best = null;
+    let best: { yaw: number; pitch: number } | null = null;
     for (const f of foes(s, i)) {
       const yaw = wrap(yawTo(p, f) - p.yaw);
       if ((!best || Math.abs(yaw) < Math.abs(best.yaw)) && sees(s, p, f)) best = { yaw, pitch: Math.atan2(chest - EYE, dist(p, f)) - p.pitch };
@@ -180,9 +192,7 @@ export const Sim = (() => {
     return best;
   }
 
-  // input: moveX y moveY entre -1 y 1 (derecha y adelante), left y right para girar
-  // con teclas, fire, y assist entre 0 y 1 para la ayuda de puntería.
-  function walk(s, i, input, dt) {
+  function walk(s: Game, i: number, input: Input, dt: number) {
     const p = s.players[i], turn = (input.left ? 1 : 0) - (input.right ? 1 : 0);
     // El giro con teclas empieza lento para apuntar fino y acelera al mantenerlas.
     p.turnHeld = turn ? Math.min(PLAYER.turnRamp, p.turnHeld + dt) : 0;
@@ -196,25 +206,26 @@ export const Sim = (() => {
   }
 
   // Coloca a un jugador que se mueve en otro dispositivo. Ignora datos que no sean números.
-  function place(s, i, m) {
-    const keys = ['x', 'z', 'yaw', 'pitch', 'vel', 'side'], p = s.players[i];
+  type Own = 'x' | 'z' | 'yaw' | 'pitch' | 'vel' | 'side';
+  function place(s: Game, i: number, m: Partial<Record<Own, unknown>>) {
+    const keys: Own[] = ['x', 'z', 'yaw', 'pitch', 'vel', 'side'], p = s.players[i];
     if (!p || p.hp <= 0 || !keys.every(k => Number.isFinite(m[k]))) return;
-    for (const k of keys) p[k] = m[k];
+    for (const k of keys) p[k] = m[k] as number;
     p.pitch = clamp(p.pitch, -MAX_PITCH, MAX_PITCH); p.vel = clamp(p.vel, -PLAYER.speed, PLAYER.speed); p.side = clamp(p.side, -PLAYER.speed, PLAYER.speed);
     collide(s, p);
   }
 
-  function shoot(s, i, input, dt) {
+  function shoot(s: Game, i: number, input: Input, dt: number) {
     const p = s.players[i];
     p.cool -= dt;
     if (!input.fire || p.cool > 0) return;
     p.cool = PLAYER.cooldown; p.shots++;
-    const off = input.assist ? aimOffset(s, i) : null, near = off && Math.abs(off.yaw) < 0.07 && Math.abs(off.pitch) < 0.16, help = near ? 0.7 * input.assist : 0;
+    const off = input.assist ? aimOffset(s, i) : null, near = off && Math.abs(off.yaw) < 0.07 && Math.abs(off.pitch) < 0.16, help = near ? 0.7 * (input.assist || 0) : 0;
     fire(s, 'player', i, p.yaw + (near ? off.yaw * help : 0), p.pitch + (near ? off.pitch * help : 0), EYE, PLAYER.bolt);
     for (const b of s.bots) if (!b.seen) b.goal = { x: p.x, z: p.z };
   }
 
-  function stepRevive(s, dt) {
+  function stepRevive(s: Game, dt: number) {
     const { rescue } = Modes.of(s);
     if (!rescue) return;
     s.players.forEach((p, i) => {
@@ -226,17 +237,17 @@ export const Sim = (() => {
   }
 
   // ---------- Robots ----------
-  function chooseTarget(s, b, dt) {
+  function chooseTarget(s: Game, b: Bot, dt: number) {
     b.retarget -= dt;
     if (b.retarget > 0 && s.players[b.target].hp > 0) return s.players[b.target];
     b.retarget = 1;
-    const rank = p => dist(b, p) + (sees(s, b, p) ? 0 : 100);
+    const rank = (p: Player) => dist(b, p) + (sees(s, b, p) ? 0 : 100);
     const best = alive(s.players).sort((p, q) => rank(p) - rank(q))[0];
     b.target = s.players.indexOf(best);
     return best;
   }
 
-  function stepBot(s, index, dt) {
+  function stepBot(s: Game, index: number, dt: number) {
     const b = s.bots[index], p = chooseTarget(s, b, dt), L = LEVELS[s.level], visible = sees(s, b, p), d = dist(b, p) || 1e-6;
     b.seen = visible ? b.seen + dt : 0;
     if (visible) b.goal = { x: p.x, z: p.z };
@@ -287,26 +298,26 @@ export const Sim = (() => {
   }
 
   // ---------- Disparos, botiquín y fases ----------
-  function stepBolts(s, dt) {
+  function stepBolts(s: Game, dt: number) {
     const { versus } = Modes.of(s);
     for (const o of s.bolts) {
-      const len = o.speed * dt, targets = o.kind === 'bot' ? alive(s.players) : foes(s, o.by), robots = o.kind === 'player' && !versus;
-      let tt = Infinity, victim = null;
+      const len = o.speed * dt, targets: Fighter[] = o.kind === 'bot' ? alive(s.players) : foes(s, o.by), robots = o.kind === 'player' && !versus;
+      let tt = Infinity, victim: Fighter | null = null;
       for (const v of targets) {
         const t = rayColumn(o, v, robots ? 0.7 : 0.55, robots ? BOT_TOP : 1.9);
         if (t < tt) { tt = t; victim = v; }
       }
       const ts = Math.min(rayCover(layout(s), o, 0.05), o.dy < 0 ? o.y / -o.dy : Infinity), t = Math.min(tt, ts, len);
       o.x += o.dx * t; o.y += o.dy * t; o.z += o.dz * t; o.life -= dt; o.age += dt;
-      if (tt <= len && tt < ts) {
+      if (victim && tt <= len && tt < ts) {
         o.life = 0;
         victim.hp = Math.max(0, victim.hp - (o.kind === 'player' ? PLAYER.damage : LEVELS[s.level].damage));
         if (o.kind === 'player') s.players[o.by].hits++;
-        const kind = robots ? 'bot' : 'player', target = (robots ? s.bots : s.players).indexOf(victim);
+        const kind = robots ? 'bot' : 'player', target = (robots ? s.bots : s.players as Fighter[]).indexOf(victim);
         s.events.push({ type: 'hit', kind, target, by: o.by, from: o.kind, x: o.x, y: o.y, z: o.z, dx: o.dx, dz: o.dz });
         if (victim.hp === 0) {
           s.events.push({ type: 'death', kind, target, x: victim.x, z: victim.z });
-          if (kind === 'player') { victim.vel = victim.side = 0; victim.revive = 0; }
+          if ('vel' in victim) { victim.vel = victim.side = 0; victim.revive = 0; }
           if (settle(s, kind, target)) return;
         }
       } else if (ts <= len || Math.hypot(o.x, o.z) > ARENA + Math.max(0, o.y - 3.4) * 1.48) { // las gradas suben en pendiente
@@ -317,7 +328,7 @@ export const Sim = (() => {
   }
 
   // Tras una caída, decide si termina la ronda.
-  function settle(s, kind, target) {
+  function settle(s: Game, kind: Kind, target: number) {
     if (Modes.of(s).versus) s.winner = 1 - target;
     else if (kind === 'bot' && !alive(s.bots).length) s.winner = 0;
     else if (kind === 'player' && !alive(s.players).length) s.winner = 1;
@@ -326,9 +337,10 @@ export const Sim = (() => {
     s.bolts = []; s.phase = 'roundEnd'; s.t = 2.6;
     return true;
   }
-  function stepKit(s, dt) {
+  function stepKit(s: Game, dt: number) {
     if (s.kit.wait > 0) { s.kit.wait -= dt; return; }
-    for (const [kind, list] of [['player', s.players], ['bot', Modes.of(s).botsHeal ? s.bots : []]]) for (const e of list) {
+    const lists: [Kind, Fighter[]][] = [['player', s.players], ['bot', Modes.of(s).botsHeal ? s.bots : []]];
+    for (const [kind, list] of lists) for (const e of list) {
       if (e.hp <= 0 || e.hp >= 100 || dist(e, s.kit) >= 1.3) continue;
       e.hp = Math.min(100, e.hp + HEAL); s.kit.wait = KIT_RESPAWN;
       s.events.push({ type: 'heal', kind, target: list.indexOf(e), x: s.kit.x, z: s.kit.z });
@@ -337,9 +349,9 @@ export const Sim = (() => {
   }
 
   // inputs: una entrada por jugador. Con remote, su posición llega por place().
-  function step(s, inputs, dt) {
+  function step(s: Game, inputs: (Input | undefined)[], dt: number) {
     if (s.phase === 'over') return;
-    s.players.forEach((p, i) => { if (!inputs[i]?.remote && canWalk(s, i)) walk(s, i, inputs[i] || {}, dt); });
+    s.players.forEach((_, i) => { if (!inputs[i]?.remote && canWalk(s, i)) walk(s, i, inputs[i] || {}, dt); });
     if (s.phase !== 'play') {
       s.t -= dt;
       if (s.t > 0) return;

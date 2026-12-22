@@ -1,6 +1,6 @@
 // Lo que se ve encima de la partida: vida, marcador, avisos y radar.
-import { Sim } from '../core/sim.js';
-import { Modes } from '../core/modes/index.js';
+import { Sim } from '../core/sim.ts';
+import { Modes } from '../core/modes/index.ts';
 import { createRadar } from './radar.js';
 
 const HINTS = {

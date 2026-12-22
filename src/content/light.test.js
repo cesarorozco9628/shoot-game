@@ -1,7 +1,7 @@
 // Ejecutar con: npm test
 import { test } from 'vitest';
 import assert from 'node:assert';
-import { Light } from './light.js';
+import { Light } from './light.ts';
 const at = (h, m = 0) => new Date(2026, 11, 21, h, m);
 
 test('la hora automática sigue el reloj', () => {

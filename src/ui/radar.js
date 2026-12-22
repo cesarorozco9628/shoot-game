@@ -1,6 +1,6 @@
 // El radar: la arena vista desde arriba, girada hacia donde miro.
-import { Sim } from '../core/sim.js';
-import { Modes } from '../core/modes/index.js';
+import { Sim } from '../core/sim.ts';
+import { Modes } from '../core/modes/index.ts';
 
 export function createRadar(canvas) {
   const g = canvas.getContext('2d');

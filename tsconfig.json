@@ -1,0 +1,19 @@
+{
+  // Solo comprueba los tipos; Vite genera el código. Sin DOM a propósito: lo que hoy está en
+  // TypeScript no depende del navegador. Al pasar render, ui o platform habrá que añadirlo.
+  "compilerOptions": {
+    "strict": true,
+    "noEmit": true,
+    "target": "ES2020",
+    "lib": ["ES2020"],
+    "types": [],
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "allowImportingTsExtensions": true,
+    "erasableSyntaxOnly": true,
+    "verbatimModuleSyntax": true,
+    "noUnusedParameters": true,
+    "noFallthroughCasesInSwitch": true
+  },
+  "include": ["src/**/*.ts"]
+}

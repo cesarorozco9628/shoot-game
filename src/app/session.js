@@ -1,10 +1,10 @@
 // La sesión de juego: qué partida hay en marcha, en qué pantalla estamos y cómo se pasa de una a otra.
-import { Sim } from '../core/sim.js';
-import { Modes } from '../core/modes/index.js';
-import { Maps } from '../content/maps.js';
-import { Light } from '../content/light.js';
+import { Sim } from '../core/sim.ts';
+import { Modes } from '../core/modes/index.ts';
+import { Maps } from '../content/maps.ts';
+import { Light } from '../content/light.ts';
 import { createEffects } from './effects.js';
-import { createOnline } from './online.js';
+import { createOnline } from './online.ts';
 
 const STEP = 1 / 120;
 

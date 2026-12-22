@@ -1,11 +1,12 @@
 // Cooperativo: dos personas contra oleadas de robots. Quien cae puede ser reanimado.
-import { GATES, alive, dist, newBot, spawnPlayers } from '../common.js';
+import { GATES, alive, dist, newBot, spawnPlayers } from '../common.ts';
+import type { Mode, Point } from '../types.ts';
 
 const WAVES = [2, 3, 3, 4, 5]; // robots de cada oleada
 const BOT_HP = 60, REST = 40;  // vida de los robots y la que se recupera entre oleadas
 const rescue = { time: 3, hp: 50, range: 2.2 };
 
-export const coop = {
+export const coop: Mode & { waves: number[] } = {
   id: 'coop', name: 'Cooperativo',
   about: 'Tú y otra persona contra cinco oleadas de robots. Si uno cae, el otro lo reanima quedándose a su lado tres segundos.',
   online: true, levels: true, versus: false,
@@ -16,7 +17,7 @@ export const coop = {
     if (g.round === 1) spawnPlayers(g, [[-3, 20, 0], [3, 20, 0]]);
     else for (const p of g.players) { p.hp = p.hp > 0 ? Math.min(100, p.hp + REST) : rescue.hp; p.revive = 0; }
     // Salen por las puertas más alejadas de los jugadores.
-    const room = p => Math.min(...g.players.map(q => dist(p, q)));
+    const room = (p: Point) => Math.min(...g.players.map(q => dist(p, q)));
     g.bots = [...GATES].sort((a, b) => room(b) - room(a)).slice(0, WAVES[g.round - 1]).map(d => newBot(d.x, d.z, BOT_HP));
   },
   finished: g => g.winner === 1 || g.round >= WAVES.length,

@@ -1,8 +1,8 @@
 // Modelos y escenario en three.js. Solo construye objetos: no conoce las reglas.
 import * as THREE from 'three';
-import { Modes } from '../core/modes/index.js';
-import { Maps } from '../content/maps.js';
-import { Light } from '../content/light.js';
+import { Modes } from '../core/modes/index.ts';
+import { Maps } from '../content/maps.ts';
+import { Light } from '../content/light.ts';
 import { Fighter } from './fighter.js';
 import { Arena } from './arena.js';
 import { Weapon } from './weapon.js';

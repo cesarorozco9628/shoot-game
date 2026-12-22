@@ -1,6 +1,6 @@
 // Dibuja cada cuadro: cámara, personajes, disparos, arma y ambiente de la arena.
-import { Sim } from '../core/sim.js';
-import { Modes } from '../core/modes/index.js';
+import { Sim } from '../core/sim.ts';
+import { Modes } from '../core/modes/index.ts';
 import { Weapon } from './weapon.js';
 import { drawBody } from './actors.js';
 

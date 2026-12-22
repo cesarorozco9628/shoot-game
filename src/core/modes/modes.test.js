@@ -1,8 +1,8 @@
 import { test } from 'vitest';
 import assert from 'node:assert';
-import { Sim } from '../sim.js';
-import { newBot, spawnPlayers } from '../common.js';
-import { Modes } from './index.js';
+import { Sim } from '../sim.ts';
+import { newBot, spawnPlayers } from '../common.ts';
+import { Modes } from './index.ts';
 
 const FLAGS = ['online', 'levels', 'versus', 'botsHeal', 'clearDead'], TEXTS = ['score', 'left', 'starting', 'ended', 'progress', 'result'];
 const DT = 1 / 60;
