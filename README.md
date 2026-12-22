@@ -20,10 +20,26 @@ Las tipografías se cargan desde Google Fonts y la conexión en línea usa PeerJ
 | Moverse | W A S D | Joystick bajo el pulgar izquierdo |
 | Mirar | Mouse | Arrastrar en la mitad derecha |
 | Disparar | Clic izquierdo o espacio | Botones de disparo |
+| Mira | Mantener clic derecho o Mayús | Botón «Mira»: un toque la sube y otro la baja |
+| Cambiar de arma | 1 a 5, Q o la rueda | Botón con el nombre del arma: abre la lista |
 | Pausa | Esc o P | Botón «Pausa» |
 | Sonido | M | Menú |
 
 También se puede jugar con las flechas: ↑ ↓ para avanzar y ← → para girar.
+
+## Armas
+
+Llevas las cinco, sin munición. Cambiar cuesta un instante sin poder disparar.
+
+| Arma | Cómo dispara | Dónde brilla |
+|---|---|---|
+| Rayo | Equilibrada | A cualquier distancia |
+| Avispa | Muy seguida, algo imprecisa | De cerca y a media distancia |
+| Trueno | Siete proyectiles que se abren | De cerca |
+| Jabalina | Lenta, fuerte y muy rápida en el aire | De lejos |
+| Águila | Francotirador: derriba en dos disparos, impreciso sin la mira | De lejos, con visor de 3 aumentos |
+
+Todas tienen mira: acerca la vista, reduce la dispersión y hace caminar algo más despacio.
 
 ## Jugar a solas
 
@@ -56,9 +72,9 @@ El código está en `src/`, en capas. Cada capa solo puede importar las que se i
 
 | Capa | Qué contiene | Puede importar |
 |---|---|---|
-| `content/` | Datos: `maps.ts` (arenas: cobertura, botiquín y tema) y `light.ts` (horas del día) | nada |
+| `content/` | Datos: `maps.ts` (arenas: cobertura, botiquín y tema), `light.ts` (horas del día) y `weapons.ts` (números de cada arma) | nada |
 | `core/` | `sim.ts` (reglas, colisiones e IA de los robots) y `modes/` (un archivo por modo de juego), `types.ts` (la forma de una partida) y `messages.ts` (lo que se envían los dos jugadores), sin navegador ni dibujo | `content` |
-| `render/` | three.js: `arena.js` (escenario pintado en código), `fighter.js` (gladiadores), `weapon.js` (arma), `world.js` (actores y efectos), `actors.js` (cómo se mueve un personaje) y `view.js` (cámara y cada cuadro) | `core`, `content` |
+| `render/` | three.js: `arena.js` (escenario pintado en código), `fighter.js` (gladiadores), `weapon.js` (armas), `world.js` (actores y efectos), `actors.js` (cómo se mueve un personaje) y `view.js` (cámara y cada cuadro) | `core`, `content` |
 | `platform/` | Navegador: `input.js` (controles), `sound.js`, `storage.js` (preferencias), `net.js` (salas y reconexión), `address.js` (enlace de la sala), `install.js` (instalación y pantalla completa) y `sw.js` (uso sin conexión) | `core`, `content` |
 | `ui/` | `screens.js` (menú, sala, pausa y resultado), `hud.js` y `radar.js` | `core`, `content` |
 | `app/` | `state.ts` (estado compartido), `session.js` (qué partida hay y paso entre pantallas), `online.ts` (partida en línea), `effects.js` (sonido y efectos) y `main.js` (une todo y mueve el bucle) | todas |
@@ -66,6 +82,8 @@ El código está en `src/`, en capas. Cada capa solo puede importar las que se i
 `content/`, `core/`, `state.ts` y `online.ts` están en TypeScript; el resto, en JavaScript. `npm run types` comprueba los tipos, y `npm run build` también: si hay un error, no compila.
 
 Para añadir un modo de juego, crea su archivo en `src/core/modes/` y ponlo en la lista de `index.ts`. Qué debe tener está en `Mode`, en `src/core/types.ts`; si le falta algo, no compila. El menú, las reglas, el HUD y el dibujo lo leen de ahí.
+
+Para añadir un arma, ponla en `src/content/weapons.ts`, dale aspecto en `LOOKS` y `MODELS` de `render/weapon.js` y sonido en `SHOTS` de `app/effects.js`. `tests/balance/weapons.*` avisa si gana demasiado o demasiado poco, y `sights.*` si la mira se vuelve obligatoria o inútil.
 
 Fuera de `src/`:
 

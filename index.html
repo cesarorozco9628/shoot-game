@@ -38,6 +38,9 @@ button{font:700 17px Barlow,system-ui,sans-serif;color:inherit;min-height:44px;b
 #aim path{stroke:var(--cream);stroke-width:2.5;fill:none}
 #aim .mark{stroke:var(--red);stroke-width:3.5;opacity:0}
 #aim.hit .mark{opacity:1}
+#aim.scoped path:first-child{opacity:0}
+#scope{position:absolute;inset:0;background:radial-gradient(circle at center,transparent 43vmin,#05161bf2 43.6vmin)}
+#scope svg{position:absolute;left:50%;top:50%;width:88vmin;height:88vmin;transform:translate(-50%,-50%)}
 #radar{position:absolute;left:calc(16px + var(--sl));bottom:calc(16px + var(--sb));width:132px;height:132px}
 #hurt{position:absolute;inset:0;opacity:0;background:radial-gradient(closest-side,transparent 55%,#d4143cb8)}
 #from{position:absolute;left:50%;top:50%;width:220px;height:220px;margin:-110px;opacity:0}
@@ -58,7 +61,12 @@ button{font:700 17px Barlow,system-ui,sans-serif;color:inherit;min-height:44px;b
 #share{width:100%;min-height:56px;background:var(--gold);font-size:18px}
 #room{font:400 clamp(40px,9vw,58px)/1 "Bowlby One",Impact,sans-serif;letter-spacing:.06em;margin:0 0 16px;user-select:text;-webkit-user-select:text}
 #link{margin:12px 0 0!important;font-size:15px;overflow-wrap:anywhere;user-select:text;-webkit-user-select:text}
-#hint{position:absolute;left:50%;bottom:16px;transform:translateX(-50%);width:min(380px,calc(100% - 330px));margin:0;padding:9px 14px;background:var(--ink);border-radius:4px;font-size:15px;text-align:center}
+#hint{position:absolute;left:50%;bottom:64px;transform:translateX(-50%);width:min(380px,calc(100% - 330px));margin:0;padding:9px 14px;background:var(--ink);border-radius:4px;font-size:15px;text-align:center}
+#arms{position:absolute;left:50%;bottom:16px;transform:translateX(-50%);display:flex;gap:6px;margin:0;padding:0;list-style:none;font-size:15px;font-weight:700}
+#arms li{display:flex;align-items:center;gap:7px;padding:5px 11px 5px 6px;border-radius:4px;background:#0a2a33b3}
+#arms li.on{background:var(--cream);color:var(--ink)}
+#arms kbd{min-width:24px;height:24px;padding:0 6px;font-size:13px;box-shadow:none;background:#ffffff2e;color:inherit}
+#arms .on kbd{background:var(--ink);color:var(--cream)}
 .tools{position:absolute;right:calc(16px + var(--sr));bottom:calc(16px + var(--sb));display:flex;gap:8px;pointer-events:auto}
 .tools button{background:var(--ink);padding:0 14px;border-radius:4px}
 
@@ -95,17 +103,27 @@ kbd{display:grid;place-items:center;min-width:34px;height:34px;padding:0 9px;bor
 #touch button.on{background:var(--cream);color:var(--red)}
 #touch button svg{width:52%;height:52%;pointer-events:none}
 #fireRight{right:calc(34px + var(--sr));bottom:calc(46px + var(--sb));width:92px;height:92px}
+#touch #swap{right:calc(40px + var(--sr));bottom:calc(154px + var(--sb));width:80px;height:44px;border-radius:22px;background:var(--ink);font-size:15px}
+#touch #swap.on,#touch #sight.on{background:var(--cream);color:var(--ink)}
+#touch #sight{right:calc(140px + var(--sr));bottom:calc(44px + var(--sb));width:64px;height:64px;background:var(--ink);font-size:15px}
+#picker{display:flex;gap:4px;left:calc(12px + var(--sl));right:calc(12px + var(--sr));top:calc(184px + var(--st));max-width:420px;margin:auto}
+#touch #picker button{flex:1 1 0;min-width:0;height:52px;border-radius:4px;background:var(--ink);font-size:14px}
+#touch #picker .on{background:var(--cream);color:var(--ink)}
 #fireLeft{left:calc(22px + var(--sl));bottom:calc(214px + var(--sb));width:60px;height:60px}
 .touch #radar{bottom:auto;top:calc(72px + var(--st));width:100px;height:100px}
 .touch .tools{bottom:auto;top:calc(72px + var(--st))}
 .locked .tools{display:none}
 .touch .desk,body:not(.touch) .tact{display:none!important}
+#gear,#back{width:100%;background:#ffffff24;border-radius:4px;margin-bottom:18px}
+.touch .card:not(.setup) .options,.touch .card.setup :is(.intro,.act){display:none}
+.card:has(#install:not([hidden]),#iosInstall:not([hidden])) #gear::after{content:' e instalar'}
+@media(orientation:portrait){.touch .card:not(.setup){display:flex;flex-direction:column}.touch .card:not(.setup) :is(.intro,.act){display:contents}#gear{order:1;margin:14px 0 0}}
 .row{display:flex;gap:10px;margin-top:14px;align-items:stretch}
 .row button,.tick{flex:1;min-height:46px;background:#ffffff24;border-radius:4px;font-weight:700}
 .tick{display:flex;align-items:center;justify-content:center;gap:9px;cursor:pointer;line-height:1.15}
 .tick input{width:20px;height:20px;margin:0;accent-color:var(--red)}
 .sens{display:grid;grid-template-columns:1fr auto;margin-top:18px;font-weight:700}
-.sens input{grid-column:1/-1;width:100%;height:32px;margin:0;accent-color:var(--red);cursor:pointer}
+.sens input{grid-column:1/-1;width:100%;height:44px;margin:0;accent-color:var(--red);cursor:pointer}
 .sens output{font-variant-numeric:tabular-nums}
 .pick{display:flex;gap:8px;margin:0 0 18px}.pick label{flex:1;display:grid;gap:4px;font-weight:700}
 .pick select{min-height:46px;border:0;border-radius:4px;padding:0 10px;background:#ffffff24;color:inherit;font:inherit;font-weight:700}.pick option{color:#072a34}
@@ -119,13 +137,17 @@ kbd{display:grid;place-items:center;min-width:34px;height:34px;padding:0 9px;bor
   h1{font-size:28px;margin-bottom:8px}.card p{margin-bottom:10px;font-size:15px;line-height:1.35}
   legend{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
   fieldset,.pick{margin-bottom:8px}#online>label{margin-bottom:10px}#modes{gap:6px 8px}
-  fieldset span,.pick select{min-height:40px}.pick label{gap:0;font-size:0}.pick select{font-size:16px}
+  fieldset span,.pick select{min-height:44px}.pick label{gap:0;font-size:0}.pick select{font-size:16px}
+  .touch .card.setup{display:block}.touch .options{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:0 36px}#back{grid-column:1/-1;margin-bottom:10px}
+  .options .sens{margin-top:4px}#gear{margin:0}#join{margin-top:12px;gap:4px 8px}#menu{margin-top:10px}
   #play{position:sticky;bottom:0;z-index:1;min-height:50px}
   .keys{margin-top:14px}
   #from{width:170px;height:170px;margin:-85px}
   #fireLeft{bottom:calc(226px + var(--sb));left:calc(124px + var(--sl))}
   .touch #radar{width:84px;height:84px}
+  #picker{left:calc(196px + var(--sl));right:calc(92px + var(--sr));top:calc(88px + var(--st))}
 }
+@media(max-width:380px){#touch #sight{right:calc(48px + var(--sr));bottom:calc(208px + var(--sb))}#touch #picker button{font-size:12px}}
 @media(max-width:560px){
   #panel{background:linear-gradient(#072a34d9,#072a34e6)}
   .top{gap:8px}.life b{font-size:14px}#score{font-size:22px;padding:8px 10px}
@@ -136,6 +158,7 @@ kbd{display:grid;place-items:center;min-width:34px;height:34px;padding:0 9px;bor
 <canvas id="view" aria-label="Vista en primera persona de la arena"></canvas>
 
 <div id="hud" hidden>
+  <div id="scope" hidden><svg viewBox="-100 -100 200 200" aria-hidden="true" fill="none"><circle r="98.5" stroke="#ffc65c" stroke-width="2.4"/><path d="M-97 0h82M15 0h82M0-97v82M0 15v82" stroke="#0a2a33" stroke-width="1.1"/><path d="M-60-3v6M-40-3v6M40-3v6M60-3v6M-3 40h6M-3 60h6" stroke="#0a2a33"/><circle r="1.3" fill="#f0385a"/></svg></div>
   <div id="hurt"></div>
   <svg id="from" viewBox="-110 -110 220 220" aria-hidden="true"><path d="M-34-92A98 98 0 0 1 34-92L26-74A78 78 0 0 0-26-74Z" fill="#f0385a"/></svg>
   <div class="top">
@@ -146,25 +169,32 @@ kbd{display:grid;place-items:center;min-width:34px;height:34px;padding:0 9px;bor
   <svg id="aim" viewBox="-17 -17 34 34" aria-hidden="true"><path d="M-14 0h8M6 0h8M0-14v8M0 6v8"/><path class="mark" d="M-11-11l6 6M11-11l-6 6M-11 11l6-6M11 11l-6-6"/></svg>
   <div id="msg" class="big" role="status"></div>
   <div id="help" hidden><span id="helpText"></span><div class="bar"><i id="helpBar"></i></div></div>
+  <ul id="arms" class="desk" aria-hidden="true"></ul>
   <p id="hint" hidden></p>
   <canvas id="radar" width="264" height="264" aria-hidden="true"></canvas>
-  <div class="tools"><button id="pause" type="button">Pausa</button></div>
+  <div class="tools"><button id="pause" type="button" aria-label="Pausa"><span class="desk">Pausa</span><svg class="tact" viewBox="0 0 24 24" width="22" height="22" fill="currentColor" aria-hidden="true"><path d="M6 4h4v16H6zM14 4h4v16h-4z"/></svg></button></div>
 </div>
 
 <div id="touch" aria-hidden="true">
   <div id="moveZone"></div><div id="lookZone"></div>
   <div id="stick"><div id="knob"></div></div>
+  <button id="swap" type="button" tabindex="-1"></button>
+  <div id="picker" hidden></div>
+  <button id="sight" type="button" tabindex="-1">Mira</button>
   <button id="fireLeft" type="button" tabindex="-1"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6"><circle cx="12" cy="12" r="7"/><path d="M12 1v7M12 16v7M1 12h7M16 12h7"/></svg></button>
   <button id="fireRight" type="button" tabindex="-1"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6"><circle cx="12" cy="12" r="7"/><path d="M12 1v7M12 16v7M1 12h7M16 12h7"/></svg></button>
 </div>
 
 <div id="panel">
   <main class="card">
-    <div>
+    <div class="intro">
       <h1 id="title">Duelo en la arena</h1>
       <p id="text">Tú contra un robot gladiador. Cúbrete tras las columnas, esquiva sus disparos y gana tres rondas antes que él. El botiquín cura al primero que llegue.</p>
       <fieldset id="modes" hidden><legend>Modo de juego</legend></fieldset>
       <div id="lobby" hidden><p id="room"></p><button id="share" type="button">Invitar</button><p id="link"></p></div>
+      <button id="gear" class="tact" type="button" aria-expanded="false">Ajustes</button>
+    </div>
+    <div class="act">
       <div id="online" hidden><label for="name">Tu nombre<input id="name" type="text" maxlength="12" autocomplete="nickname" spellcheck="false" placeholder="Jugador"></label></div>
       <fieldset id="levels"><legend>Dificultad</legend>
         <label><input type="radio" name="level" id="level-facil" value="facil"><span>Fácil</span></label>
@@ -179,8 +209,11 @@ kbd{display:grid;place-items:center;min-width:34px;height:34px;padding:0 9px;bor
       <button id="menu" type="button" hidden>Terminar la partida</button>
       <form id="join" hidden><label for="code">¿Te pasaron un código?</label><input id="code" type="text" maxlength="9" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="K7PXM"><button type="submit">Entrar</button></form>
     </div>
-    <div>
+    <div class="options">
+      <button id="back" class="tact" type="button">Volver</button>
+      <div>
       <label class="sens" for="sens"><span>Sensibilidad</span><output id="sensOut" for="sens">100 %</output><input id="sens" type="range" min="20" max="300" step="5" value="100"></label>
+      <label class="sens" for="aimSens"><span>Sensibilidad con la mira</span><output id="aimSensOut" for="aimSens">100 %</output><input id="aimSens" type="range" min="20" max="300" step="5" value="100"></label>
       <div class="row">
         <label class="tick"><input id="invert" type="checkbox">Invertir vertical</label>
         <button id="sound" type="button">Sonido: sí</button>
@@ -188,12 +221,17 @@ kbd{display:grid;place-items:center;min-width:34px;height:34px;padding:0 9px;bor
       </div>
       <button id="install" type="button" hidden>Instalar el juego</button>
       <p id="iosInstall" hidden>Para instalarlo: abre el menú Compartir del navegador y elige «Agregar a inicio».</p>
+      </div>
       <dl class="keys">
         <dt class="desk"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></dt><dd class="desk">Moverte</dd>
         <dt class="desk"><kbd>Mouse</kbd></dt><dd class="desk">Mirar; clic izquierdo o espacio para disparar</dd>
+        <dt class="desk"><kbd>Clic der.</kbd></dt><dd class="desk">Mantén para usar la mira; también Mayús</dd>
+        <dt class="desk"><kbd>1</kbd>–<kbd>5</kbd></dt><dd class="desk">Cambiar de arma; también Q o la rueda</dd>
         <dt class="desk"><kbd>Esc</kbd></dt><dd class="desk">Pausa y liberar el cursor (M: sonido)</dd>
         <dt class="tact"><kbd>Izquierda</kbd></dt><dd class="tact">Apoya el pulgar para moverte</dd>
         <dt class="tact"><kbd>Derecha</kbd></dt><dd class="tact">Arrastra para mirar, también desde el botón de disparo</dd>
+        <dt class="tact"><kbd>Mira</kbd></dt><dd class="tact">Un toque la sube y otro la baja</dd>
+        <dt class="tact"><kbd>Arma</kbd></dt><dd class="tact">Toca su nombre para elegir otra</dd>
         <dt class="tact turn"><kbd>Girar</kbd></dt><dd class="tact turn">Pon el teléfono en horizontal para ver mejor</dd>
       </dl>
     </div>

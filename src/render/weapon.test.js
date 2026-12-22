@@ -58,3 +58,8 @@ test('un dt de 0,1 s da valores finitos', () => {
   for (let i = 0; i < 30; i++) Weapon.pose(s, { fire: i % 3 === 0, turn: 40, side: 1, pace: 8, calm: false }, 0.1);
   for (const v of Object.values(Weapon.place(s, HOME, false))) assert(Number.isFinite(v), String(v));
 });
+
+test('con la mira arriba el arma queda centrada y recta', () => {
+  const p = Weapon.place(Weapon.rest(), HOME, false, 1, 0.2);
+  assert.equal(p.x, 0); assert.equal(p.ry, 0); assert(Math.abs(p.rz) === 0); assert(Math.abs(p.y + 0.2 * 0.92) < 1e-9);
+});

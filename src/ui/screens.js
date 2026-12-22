@@ -16,6 +16,14 @@ export function createScreens(s) {
   }));
   const setLevel = level => { if (Sim.LEVELS[level]) $('level-' + level).checked = true; };
 
+  // En el teléfono, los ajustes y los controles van en su propia pantalla.
+  function setup(open) {
+    document.querySelector('.card').classList.toggle('setup', open); $('gear').setAttribute('aria-expanded', open);
+    $('panel').scrollTop = 0;
+  }
+  $('gear').addEventListener('click', () => { setup(true); $('back').focus({ preventScroll: true }); });
+  $('back').addEventListener('click', () => { setup(false); $('gear').focus({ preventScroll: true }); });
+
   return {
     setLevel,
     choices: () => ({ mode: picked('mode'), level: picked('level'), map: $('arena').value, hour: $('hora').value }),
@@ -26,6 +34,7 @@ export function createScreens(s) {
     // Cambia de pantalla. leave es el texto del botón de salida; sin él, no se muestra.
     show(next, { title, text, play, ready = true, leave = '' } = {}) {
       const { link } = s;
+      setup(false);
       $('panel').hidden = next === 'playing'; $('hud').hidden = !s.inMatch();
       document.body.classList.toggle('playing', next === 'playing');
       if (next === 'playing') { document.activeElement?.blur(); return; }

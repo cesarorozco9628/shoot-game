@@ -1,6 +1,7 @@
 // La forma de una partida. Es JSON plano: se guarda, se envía y se compara tal cual.
 import type { HourId } from '../content/light.ts';
 import type { MapId } from '../content/maps.ts';
+import type { WeaponId } from '../content/weapons.ts';
 
 export interface Point { x: number; z: number }
 export interface Ray extends Point { y: number; dx: number; dy: number; dz: number } // dirección unitaria
@@ -12,9 +13,11 @@ export type Kind = 'player' | 'bot';
 export interface Player extends Point {
   yaw: number; pitch: number; hp: number; // con hp 0 está caído
   vel: number; side: number;              // avance y desplazamiento lateral
-  cool: number; turnHeld: number;
+  weapon: WeaponId;
+  aim: number;                            // la mira: 0 bajada, 1 arriba
+  cool: number; turnHeld: number;         // cool: segundos hasta poder disparar
   revive: number;                         // segundos que lleva siendo reanimado
-  shots: number; hits: number;
+  shots: number; hits: number;            // de un disparo múltiple cuenta la parte que acierta
 }
 
 // Lo que se ve de un robot; es lo único que recibe el invitado.
@@ -27,11 +30,11 @@ export interface Bot extends BotBody {
 }
 export type Fighter = Player | Bot;
 
-export interface Bolt extends Ray { speed: number; kind: Kind; by: number; life: number; age: number }
+export interface Bolt extends Ray { speed: number; kind: Kind; by: number; weapon: WeaponId | null; life: number; age: number } // weapon: null si es de un robot
 
 // Lo que acaba de pasar: de aquí salen los sonidos y los efectos.
 export type GameEvent =
-  | { type: 'shot'; kind: Kind; by: number; x: number; z: number }
+  | { type: 'shot'; kind: Kind; by: number; weapon: WeaponId | null; x: number; z: number }
   | { type: 'hit'; kind: Kind; target: number; by: number; from: Kind; x: number; y: number; z: number; dx: number; dz: number }
   | { type: 'death'; kind: Kind; target: number; x: number; z: number }
   | { type: 'wall'; kind: Kind; by: number; x: number; y: number; z: number }
@@ -59,6 +62,8 @@ export interface Input {
   moveX?: number; moveY?: number;     // entre -1 y 1: derecha y adelante
   left?: boolean; right?: boolean;    // girar con teclas
   fire?: boolean;
+  aim?: unknown;                      // quiere la mira arriba; también puede venir de otro dispositivo
+  weapon?: unknown;                   // arma que quiere llevar; puede venir de otro dispositivo
   assist?: number;                    // ayuda de puntería, entre 0 y 1
   remote?: boolean;                   // se mueve en otro dispositivo: su posición llega por place()
 }

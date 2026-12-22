@@ -7,7 +7,7 @@ import type { Game, GameEvent, Input, Level } from '../core/types.ts';
 import type { GuestLink, HostLink, State } from './state.ts';
 
 const SEND = 1 / 30;
-const OWN = ['x', 'z', 'yaw', 'pitch', 'vel', 'side', 'turnHeld'] as const; // lo que el invitado decide sobre sí mismo
+const OWN = ['x', 'z', 'yaw', 'pitch', 'vel', 'side', 'turnHeld', 'weapon', 'aim'] as const; // lo que el invitado decide sobre sí mismo
 const round3 = (_key: string, v: unknown) => typeof v === 'number' ? Math.round(v * 1000) / 1000 : v;
 const compact = <T extends Message>(message: T): T => JSON.parse(JSON.stringify(message, round3));
 
@@ -57,7 +57,7 @@ export function createOnline({ s, net, input, screens, address, effects, game }:
         link.seen = m.n; link.matePaused = !!m.paused;
         if (m.at !== stamp()) return; // aún no sabe que lo hemos recolocado
         Sim.place(s.game, 1, m);
-        link.remote = { remote: true, fire: !!m.fire, assist: m.assist ? 1 : 0 };
+        link.remote = { remote: true, fire: !!m.fire, assist: m.assist ? 1 : 0, weapon: m.weapon, aim: m.aim };
       },
       down() {
         link.up = false; link.remote = { remote: true };
@@ -90,7 +90,7 @@ export function createOnline({ s, net, input, screens, address, effects, game }:
     const fresh = link.game !== next.id, old = s.game, kept = !fresh && old.epoch === next.epoch ? old.players[1] : null;
     // El invitado nunca calcula a los robots, así que le basta con lo visible.
     game.load({ ...next, events: [] } as unknown as Game, fresh); // el anfitrión ya resolvió «al azar» y «automática»
-    if (kept) for (const k of OWN) s.game.players[1][k] = kept[k];
+    if (kept) Object.assign(s.game.players[1], Object.fromEntries(OWN.map(k => [k, kept[k]])));
     if (fresh) { link.game = next.id; if (next.phase !== 'over') game.play(); else game.over(); }
   }
 
@@ -108,7 +108,7 @@ export function createOnline({ s, net, input, screens, address, effects, game }:
       link.events = [];
     } else {
       const { x, z, yaw, pitch, vel, side } = s.mine(), c = input.controls();
-      net.send(compact<GuestMessage>({ t: 'yo', n: link.sent, paused, at: stamp(), x, z, yaw, pitch, vel, side, fire: s.running() && (!!c.fire || link.fired), assist: c.assist }));
+      net.send(compact<GuestMessage>({ t: 'yo', n: link.sent, paused, at: stamp(), x, z, yaw, pitch, vel, side, fire: s.running() && (!!c.fire || link.fired), assist: c.assist, weapon: s.weapon, aim: c.aim === true }));
       link.fired = false;
     }
   }

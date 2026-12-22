@@ -1,5 +1,6 @@
 // Une las piezas y las pone en marcha: estado, dibujo, controles, pantallas, sesión y bucle principal.
 import { Sim } from '../core/sim.ts';
+import { Weapons } from '../content/weapons.ts';
 import { World } from '../render/world.js';
 import { createView } from '../render/view.js';
 import { Store } from '../platform/storage.js';
@@ -20,7 +21,8 @@ const toggleSound = () => screens.soundLabel(Sound.toggle());
 const input = createInput({
   playing: s.playing, toggleSound,
   pause: () => session.pause(), blur: () => session.blur(), confirm: () => session.confirm(),
-  look: (yaw, pitch) => session.look(yaw, pitch),
+  look: (yaw, pitch) => session.look(yaw, pitch), weapon: which => session.takeWeapon(which),
+  sight: () => Weapons.zoom(s.mine().weapon, s.mine().aim),
   aimOffset: () => Sim.aimOffset(s.game, s.me),
 });
 const session = createSession({ s, input, screens, net: Net, sound: Sound, store: Store, address: Address });

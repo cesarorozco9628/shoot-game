@@ -1,20 +1,28 @@
 // Dibuja cada cuadro: cámara, personajes, disparos, arma y ambiente de la arena.
 import { Sim } from '../core/sim.ts';
 import { Modes } from '../core/modes/index.ts';
+import { Weapons } from '../content/weapons.ts';
 import { Weapon } from './weapon.js';
 import { drawBody } from './actors.js';
 
 export function createView(s) {
-  const aim = { state: Weapon.rest(), yaw: 0, pitch: 0 }; // movimiento del arma
-  let walk = 0, fallen = 0;
+  const aim = { state: Weapon.rest(), yaw: 0, pitch: 0, weapon: null }; // movimiento del arma
+  let walk = 0, fallen = 0, fov = 70, shown = 0; // fov: el de la pantalla, sin mira; shown: el que tiene la cámara
 
   function resize() {
     const { world } = s, w = innerWidth, h = innerHeight, c = world.camera;
     world.renderer.setPixelRatio(Math.min(devicePixelRatio, 1.75)); world.renderer.setSize(w, h, false);
     c.aspect = w / h;
-    c.fov = c.aspect > 1.25 ? 66 : Math.min(88, 2 * Math.atan(Math.tan(0.68) / c.aspect) * 180 / Math.PI);
+    fov = shown = c.fov = c.aspect > 1.25 ? 66 : Math.min(88, 2 * Math.atan(Math.tan(0.68) / c.aspect) * 180 / Math.PI);
     c.updateProjectionMatrix();
     world.gun.home = Math.min(0.3, 0.12 + c.aspect * 0.11);
+  }
+
+  // Acerca la vista cerrando el campo de visión.
+  function zoomTo(zoom) {
+    const next = 2 * Math.atan(Math.tan(fov * Math.PI / 360) / zoom) * 180 / Math.PI, c = s.world.camera;
+    if (Math.abs(next - shown) < 1e-3) return;
+    shown = c.fov = next; c.updateProjectionMatrix();
   }
 
   function drawActors(dt) {
@@ -25,6 +33,7 @@ export function createView(s) {
     kit.visible = game.kit.wait <= 0; kit.position.set(game.kit.x, 0.75 + (calm ? 0 : Math.sin(clock * 2.4) * 0.12), game.kit.z); kit.rotation.y = clock * (calm ? 0 : 1.1);
 
     if (!s.inMatch()) {
+      zoomTo(1);
       // Fuera de la partida, la cámara presenta al rival a la luz del atardecer.
       const a = calm ? 0.5 : 0.5 + Math.sin(clock * 0.22) * 0.35, x = 8, z = -17, r = 5.2;
       drawBody(bots[0], { x, z, yaw: Math.PI + 0.45, hp: 100, vx: 0, vz: 0 }, dt, pose);
@@ -55,10 +64,10 @@ export function createView(s) {
       const o = game.bolts[i]; m.visible = !!o;
       if (!o) return;
       // Sale de la boca del arma y converge con la línea de tiro.
-      const k = Math.max(0, 1 - o.age * 9), side = 0.35 * k, own = o.kind === 'player' && o.by === me;
+      const k = Math.max(0, 1 - o.age * 9), side = 0.35 * k, own = o.kind === 'player' && o.by === me, [thick, long] = o.weapon ? Weapon.look(o.weapon).bolt : [1, 5];
       m.position.set(o.x - o.dz * side, o.y - (o.kind === 'player' ? 0.24 * k : 0), o.z + o.dx * side);
       m.material = s.isFriend(o) ? boltMat.friend : boltMat.foe;
-      m.lookAt(m.position.x + o.dx, m.position.y + o.dy, m.position.z + o.dz); m.scale.set(1, 1, 5);
+      m.lookAt(m.position.x + o.dx, m.position.y + o.dy, m.position.z + o.dz); m.scale.set(thick, thick, long);
       if (own && o.age < 0.055) m.visible = false;
     });
 
@@ -73,12 +82,17 @@ export function createView(s) {
     cam.rotation.set(p.pitch * (rescue ? 1 : 1 - fall) + (Math.random() - 0.5) * jolt, p.yaw + (Math.random() - 0.5) * jolt, fall * (rescue ? 0.2 : 1.1));
     // El arma se retrasa al girar, se inclina de lado y da el culatazo con rebote.
     const d = Math.max(dt, 1e-3), turn = Math.atan2(Math.sin(p.yaw - aim.yaw), Math.cos(p.yaw - aim.yaw)) / d;
-    Weapon.pose(aim.state, { fire: fx.fired, turn, pitchTurn: (p.pitch - aim.pitch) / d, side: p.side / Sim.PLAYER.side, calm }, dt);
-    aim.yaw = p.yaw; aim.pitch = p.pitch; fx.fired = false;
-    const w = Weapon.place(aim.state, gun.home, calm);
+    const held = Weapons.get(p.weapon), swapped = aim.weapon !== null && aim.weapon !== held.id;
+    Weapon.pose(aim.state, { fire: fx.fired, kick: Weapon.look(held.id).kick, swapped, turn, pitchTurn: (p.pitch - aim.pitch) / d, side: p.side / Sim.PLAYER.side, calm }, dt);
+    aim.yaw = p.yaw; aim.pitch = p.pitch; aim.weapon = held.id; fx.fired = false;
+    // Suaviza el principio y el final; con «reducir movimiento», la vista salta sin recorrido.
+    const up = p.hp > 0 ? p.aim : 0, eased = calm ? Math.round(up) : up * up * (3 - 2 * up);
+    zoomTo(Weapons.zoom(held.id, eased));
+    if (held.aim.scope && up > 0.8) gun.group.visible = false; // lo sustituye el visor
+    const w = Weapon.place(aim.state, gun.home, calm, eased, Weapon.look(held.id).sight);
     gun.group.position.set(w.x + (calm ? 0 : Math.cos(walk / 2) * 0.012), w.y + bob * 0.4, w.z);
     gun.group.rotation.set(w.rx, w.ry, w.rz);
-    gun.show(1 - Math.max(0, s.guest() ? fx.cool : p.cool) / Sim.PLAYER.cooldown, fx.flash > 0, clock * 40);
+    gun.show(held.id, 1 - Math.max(0, s.guest() ? fx.cool : p.cool) / held.cooldown, fx.flash > 0, clock * 40);
   }
 
   return {

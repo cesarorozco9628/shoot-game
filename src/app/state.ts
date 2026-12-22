@@ -1,6 +1,7 @@
 // Estado compartido por la sesión, el dibujo y el HUD. Solo datos y preguntas sobre ellos.
 import { Sim } from '../core/sim.ts';
 import { Modes } from '../core/modes/index.ts';
+import type { WeaponId } from '../content/weapons.ts';
 import type { Game, GameEvent, Input, Kind, Level, Player } from '../core/types.ts';
 
 export type View = 'menu' | 'invited' | 'lobby' | 'playing' | 'paused' | 'over';
@@ -23,6 +24,7 @@ export interface State {
   game: Game;
   view: View;
   me: number;             // qué jugador soy: 0 en solitario o si creé la sala, 1 si entré en ella
+  weapon: WeaponId;       // el arma que quiero llevar; se conserva entre partidas
   link: HostLink | GuestLink | null; // partida en línea
   invited: string | null;
   clock: number;
@@ -41,7 +43,7 @@ export function createState({ calm = false, canPlayOnline = true } = {}): State 
   const s: State = {
     calm, canPlayOnline,
     world: null, game: Sim.create(),
-    view: 'menu', me: 0, link: null, invited: null, clock: 0,
+    view: 'menu', me: 0, weapon: 'rayo', link: null, invited: null, clock: 0,
     fx: { shake: 0, hurt: 0, from: 0, fromYaw: 0, mark: 0, cheer: 0, flash: 0, cool: 0, fired: false },
 
     playing: () => s.view === 'playing',

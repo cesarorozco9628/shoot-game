@@ -130,3 +130,32 @@ test('los demás modos no guardan récord, y uno estropeado cuenta como cero', (
   assert(!Object.keys(p.saved).some(k => k.startsWith('duelo-record-duel')));
   p.picked.mode = 'survival'; p.session.toMenu(); assert.doesNotMatch(p.screen().text, /récord/);
 });
+
+test('se cambia de arma jugando, no en pausa, y se recuerda en la siguiente partida', () => {
+  const p = player(); p.session.toMenu(); p.session.takeWeapon('trueno'); assert.equal(p.s.weapon, 'rayo');
+  p.session.start(); p.session.takeWeapon('trueno'); p.run(0.1); assert.equal(p.s.mine().weapon, 'trueno');
+  p.session.takeWeapon(1); p.run(0.1); assert.equal(p.s.mine().weapon, 'jabalina'); p.session.takeWeapon(2); p.session.takeWeapon('nada'); p.session.takeWeapon(undefined); assert.equal(p.s.weapon, 'rayo');
+  p.session.takeWeapon('jabalina'); p.run(0.1); p.session.pause(); p.session.takeWeapon('avispa'); assert.equal(p.s.weapon, 'jabalina');
+  p.session.toMenu(); p.session.start(); p.run(0.1); assert.equal(p.s.mine().weapon, 'jabalina');
+});
+
+test('en línea cada uno lleva su arma y el otro lo sabe', () => {
+  const { host, guest, run } = room('pvp'); host.session.start(); run(0.3);
+  guest.session.takeWeapon('trueno'); host.session.takeWeapon('avispa'); run(0.3);
+  for (const g of [host.s.game, guest.s.game]) assert.deepEqual(g.players.map(p => p.weapon), ['avispa', 'trueno']);
+  while (host.s.game.phase !== 'play') run(0.1);
+  guest.controls.fire = true; let pellets = 0; for (let i = 0; i < 30; i++) { run(1 / 60); pellets = Math.max(pellets, guest.s.game.bolts.filter(o => o.by === 1 && o.weapon === 'trueno').length); }
+  assert.equal(pellets, 7); assert.equal(host.s.game.players[1].shots, 1);
+});
+
+test('una partida guardada antes de que hubiera armas se recupera', () => {
+  const p = player(); p.session.toMenu(); const game = Sim.create(); delete game.players[0].weapon;
+  p.session.restore(game); assert.equal(p.s.view, 'paused'); p.session.start(); p.run(0.1); assert.equal(p.s.mine().weapon, 'rayo');
+});
+
+test('en línea la mira del invitado sube al instante y quien dirige la partida la conoce', () => {
+  const { host, guest, run } = room('pvp'); host.session.start(); while (host.s.game.phase !== 'play') run(0.1);
+  guest.session.takeWeapon('aguila'); run(0.5); guest.controls.aim = true; guest.session.tick(1 / 60); assert(guest.s.mine().aim > 0);
+  run(0.5); assert.equal(guest.s.mine().aim, 1); assert.equal(host.s.game.players[1].aim, 1); assert.equal(host.s.mine().aim, 0);
+  guest.controls.aim = false; run(0.5); assert.equal(guest.s.mine().aim, 0); assert.equal(host.s.game.players[1].aim, 0);
+});

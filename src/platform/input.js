@@ -1,20 +1,21 @@
 // Teclado, mouse y pantalla táctil.
-// on: { playing(), look(yaw, pitch), aimOffset(), pause(), blur(), confirm(), toggleSound() }
+// on: { playing(), look(yaw, pitch), weapon(id o ±1), sight() → aumento de la vista, aimOffset(), pause(), blur(), confirm(), toggleSound() }
+import { Weapons } from '../content/weapons.ts';
 import { Store } from './storage.js';
 
 export function createInput(on) {
   const $ = id => document.getElementById(id);
   const KEYS = {
     KeyW: 'up', ArrowUp: 'up', KeyS: 'down', ArrowDown: 'down', KeyA: 'slideLeft', KeyD: 'slideRight',
-    ArrowLeft: 'turnLeft', ArrowRight: 'turnRight', Space: 'fire',
+    ArrowLeft: 'turnLeft', ArrowRight: 'turnRight', Space: 'fire', ShiftLeft: 'aim', ShiftRight: 'aim',
   };
   const MOUSE_TURN = 0.0021, TOUCH_TURN = 0.0062, STICK = 52; // radianes por píxel y radio del joystick en píxeles
 
   const canvas = $('view'), stick = { id: null, x: 0, y: 0, ox: 0, oy: 0 }, fingers = new Map(), firing = new Set();
-  let held = {}, aimBy = 'mouse', mouseFire = false, cursor = null, hintUntil = 0, wasLocked = false, locked = false;
+  let held = {}, aimBy = 'mouse', mouseFire = false, mouseAim = false, sighted = false, cursor = null, hintUntil = 0, wasLocked = false, locked = false;
 
   function release() {
-    held = {}; mouseFire = false; cursor = null; stick.id = null; stick.x = stick.y = 0; fingers.clear(); firing.clear();
+    held = {}; mouseFire = mouseAim = sighted = false; cursor = null; stick.id = null; stick.x = stick.y = 0; fingers.clear(); firing.clear(); openPicker(false);
     document.querySelectorAll('#touch .on').forEach(b => b.classList.remove('on'));
     drawStick();
   }
@@ -24,11 +25,13 @@ export function createInput(on) {
       moveY: (held.up ? 1 : 0) - (held.down ? 1 : 0) + stick.y,
       left: held.turnLeft, right: held.turnRight,
       fire: held.fire || mouseFire || firing.size > 0,
+      aim: !!held.aim || mouseAim || sighted,
       assist: aimBy === 'mouse' ? 0 : 1,
     };
   }
   function turnView(dx, dy, perPixel) {
-    const k = perPixel * sensitivity();
+    // Con la mira se gira más despacio, en proporción a lo que acerca la vista.
+    const zoom = on.sight(), k = perPixel * sensitivity() * (zoom > 1.01 ? $('aimSens').value / 100 / zoom : 1);
     on.look(-dx * k, -dy * k * ($('invert').checked ? -1 : 1));
   }
 
@@ -36,9 +39,12 @@ export function createInput(on) {
   const sensitivity = () => Number($('sens').value) / 100;
   const savedSens = Number(Store.get('duelo-sensibilidad'));
   if (savedSens >= 20 && savedSens <= 300) $('sens').value = savedSens;
+  const savedAim = Number(Store.get('duelo-sensibilidad-mira'));
+  if (savedAim >= 20 && savedAim <= 300) $('aimSens').value = savedAim;
   $('invert').checked = Store.get('duelo-invertir') === '1';
-  const showSens = () => { $('sensOut').textContent = $('sens').value + ' %'; };
+  const showSens = () => { for (const id of ['sens', 'aimSens']) $(id + 'Out').textContent = $(id).value + ' %'; };
   $('sens').addEventListener('input', () => { Store.set('duelo-sensibilidad', $('sens').value); showSens(); });
+  $('aimSens').addEventListener('input', () => { Store.set('duelo-sensibilidad-mira', $('aimSens').value); showSens(); });
   $('invert').addEventListener('change', () => Store.set('duelo-invertir', $('invert').checked ? '1' : '0'));
   showSens();
 
@@ -50,7 +56,9 @@ export function createInput(on) {
       if (k) {
         held[k] = true; e.preventDefault();
         if (k === 'turnLeft' || k === 'turnRight') aimBy = 'keys';
-      } else if (e.code === 'KeyP' || e.code === 'Escape') { on.pause(); e.preventDefault(); }
+      } else if (e.code === 'KeyQ' && !e.repeat) on.weapon(1);
+      else if (/^Digit[1-9]$/.test(e.code)) on.weapon(Weapons.LIST[e.code[5] - 1]?.id);
+      else if (e.code === 'KeyP' || e.code === 'Escape') { on.pause(); e.preventDefault(); }
       else if (e.code === 'KeyM' && !e.repeat) on.toggleSound();
     } else if (!e.repeat && (e.code === 'Space' || e.code === 'Enter') && e.target.tagName !== 'BUTTON' && !/checkbox|text/.test(e.target.type)) { on.confirm(); e.preventDefault(); }
   });
@@ -84,9 +92,16 @@ export function createInput(on) {
     if (!on.playing() || document.body.classList.contains('touch')) return;
     e.preventDefault();
     if (e.button === 0) { mouseFire = true; aimBy = 'mouse'; }
+    if (e.button === 2) mouseAim = true;
     if (!locked) lockMouse();
   });
-  addEventListener('mouseup', e => { if (e.button === 0) mouseFire = false; });
+  addEventListener('mouseup', e => { if (e.button === 0) mouseFire = false; if (e.button === 2) mouseAim = false; });
+  // La rueda pasa de arma en arma; un panel táctil envía muchos avisos seguidos y cuentan como uno.
+  let wheelAt = -Infinity;
+  addEventListener('wheel', e => {
+    if (!on.playing() || !e.deltaY || e.timeStamp - wheelAt < 180) return;
+    wheelAt = e.timeStamp; on.weapon(Math.sign(e.deltaY));
+  }, { passive: true });
   document.addEventListener('mouseleave', () => { cursor = null; });
   document.addEventListener('pointerlockerror', () => { if (on.playing() && !hintUntil) hintUntil = performance.now() + 9000; });
   function edge(dt) {
@@ -135,16 +150,27 @@ export function createInput(on) {
     const f = fingers.get(e.pointerId);
     if (!f) return;
     // La mira frena un poco al pasar sobre el rival.
-    const off = on.aimOffset(), slow = off && Math.abs(off.yaw) < 0.09 && Math.abs(off.pitch) < 0.2 ? 0.6 : 1;
+    const off = on.aimOffset(), zoom = on.sight(), slow = off && Math.abs(off.yaw) < 0.09 / zoom && Math.abs(off.pitch) < 0.2 / zoom ? 0.6 : 1;
     turnView(e.clientX - f.x, e.clientY - f.y, TOUCH_TURN * slow);
     f.x = e.clientX; f.y = e.clientY;
   }
   onTouchArea($('lookZone'), { down: lookDown, move: lookMove, up: lookUp });
   for (const b of [$('fireRight'), $('fireLeft')]) onTouchArea(b, {
-    down(e) { lookDown(e); firing.add(e.pointerId); b.classList.add('on'); },
+    down(e) { lookDown(e); firing.add(e.pointerId); openPicker(false); b.classList.add('on'); },
     move: lookMove,
     up(e) { lookUp(e); firing.delete(e.pointerId); b.classList.remove('on'); },
   });
+  // Mira: un toque la sube y otro la baja. El arma: al tocarla se abren todas para elegir.
+  const tap = (el, down) => onTouchArea(el, { down, move() {}, up() {} });
+  function setSighted(value) { sighted = value; $('sight').classList.toggle('on', value); }
+  function openPicker(open) { $('picker').hidden = !open; $('swap').classList.toggle('on', open); }
+  tap($('sight'), () => setSighted(!sighted));
+  tap($('swap'), () => openPicker($('picker').hidden));
+  for (const { id, name } of Weapons.LIST) {
+    const b = document.createElement('button'); b.type = 'button'; b.tabIndex = -1; b.textContent = name; b.dataset.weapon = id;
+    tap(b, () => { on.weapon(id); openPicker(false); }); $('picker').append(b);
+  }
+  screen.orientation?.addEventListener?.('change', () => setSighted(false));
   const useTouch = on => document.body.classList.toggle('touch', on);
   useTouch(matchMedia('(pointer: coarse)').matches);
   addEventListener('pointerdown', e => { if (!on.playing()) useTouch(e.pointerType === 'touch'); }, true);

@@ -1,9 +1,11 @@
 // Reglas del juego, sin DOM ni gráficos. El estado es JSON plano.
 // Ejes: x a la derecha, z hacia la cámara. Con yaw = 0 se mira hacia -z.
 import { Maps } from '../content/maps.ts';
+import { Weapons } from '../content/weapons.ts';
 import { GATES, alive, clamp, dist, wrap, yawTo } from './common.ts';
 import { Modes } from './modes/index.ts';
 import type { ArenaMap, Pillar, Wall } from '../content/maps.ts';
+import type { WeaponId } from '../content/weapons.ts';
 import type { Bot, Fighter, Game, Input, Kind, Level, Player, Point, Ray } from './types.ts';
 
 type Cell = [number, number];           // celda de la rejilla
@@ -13,7 +15,9 @@ interface Options { mode?: string; level?: Level; map?: string; hour?: unknown; 
 export const Sim = (() => {
   const ARENA = 26, BODY = 0.6, HEAL = 35, KIT_RESPAWN = 14;
   const EYE = 1.62, CHEST = 1.4, HUMAN_CHEST = 1.1, BOT_TOP = 2.5, WALL_TOP = 3.2, MAX_PITCH = 1.1;
-  const PLAYER = { speed: 8, back: 6, side: 6.5, slowTurn: 0.8, fastTurn: 2.7, turnRamp: 0.35, cooldown: 0.27, bolt: 46, damage: 12 };
+  const PLAYER = { speed: 8, back: 6, side: 6.5, slowTurn: 0.8, fastTurn: 2.7, turnRamp: 0.35, aiming: 0.92 }; // aiming: a qué parte de la velocidad se camina con la mira
+  const SWAP = 0.35;    // pausa al cambiar de arma
+  const LATENCY = 0.06; // margen para que un disparo que llega por la red un poco pronto no se pierda
   interface Skill { speed: number; turn: number; error: number; react: number; cooldown: number; bolt: number; damage: number; lead: number }
   const LEVELS: Record<Level, Skill> = {
     facil:   { speed: 4.1, turn: 2.6, error: 0.085, react: 0.70, cooldown: 0.95, bolt: 24, damage: 8, lead: 0.5 },
@@ -159,10 +163,9 @@ export const Sim = (() => {
   }
 
   // ---------- Jugadores ----------
-  function fire(s: Game, kind: Kind, by: number, yaw: number, pitch: number, y: number, speed: number) {
+  function fire(s: Game, kind: Kind, by: number, yaw: number, pitch: number, y: number, speed: number, weapon: WeaponId | null = null) {
     const p = (kind === 'player' ? s.players : s.bots)[by], flat = Math.cos(pitch);
-    s.bolts.push({ x: p.x, y, z: p.z, dx: -Math.sin(yaw) * flat, dy: Math.sin(pitch), dz: -Math.cos(yaw) * flat, speed, kind, by, life: 2.5, age: 0 });
-    s.events.push({ type: 'shot', kind, by, x: p.x, z: p.z });
+    s.bolts.push({ x: p.x, y, z: p.z, dx: -Math.sin(yaw) * flat, dy: Math.sin(pitch), dz: -Math.cos(yaw) * flat, speed, kind, by, weapon, life: 2.5, age: 0 });
   }
 
   // Velocidad en el mundo: avance (vel) más desplazamiento lateral (side).
@@ -198,8 +201,9 @@ export const Sim = (() => {
     p.turnHeld = turn ? Math.min(PLAYER.turnRamp, p.turnHeld + dt) : 0;
     p.yaw = wrap(p.yaw + turn * dt * (PLAYER.slowTurn + (PLAYER.fastTurn - PLAYER.slowTurn) * p.turnHeld / PLAYER.turnRamp));
     const mx = input.moveX || 0, my = input.moveY || 0, norm = Math.max(1, Math.hypot(mx, my)), k = Math.min(1, dt * 11);
-    p.vel += (my / norm * (my > 0 ? PLAYER.speed : PLAYER.back) - p.vel) * k;
-    p.side += (mx / norm * PLAYER.side - p.side) * k;
+    const pace = 1 + (PLAYER.aiming - 1) * p.aim;
+    p.vel += (my / norm * (my > 0 ? PLAYER.speed : PLAYER.back) * pace - p.vel) * k;
+    p.side += (mx / norm * PLAYER.side * pace - p.side) * k;
     const v = velocity(p);
     p.x += v.x * dt; p.z += v.z * dt;
     collide(s, p);
@@ -215,13 +219,34 @@ export const Sim = (() => {
     collide(s, p);
   }
 
-  function shoot(s: Game, i: number, input: Input, dt: number) {
+  // Cambia de arma; dice si cambió. En combate cuesta una pausa, y la espera del último disparo no se perdona.
+  function arm(s: Game, i: number, weapon: unknown) {
     const p = s.players[i];
+    if (!Weapons.has(weapon) || p.weapon === weapon) return false;
+    p.weapon = weapon; p.aim = 0;
+    if (s.phase === 'play') p.cool = Math.max(p.cool, SWAP);
+    return true;
+  }
+
+  // Sube la mira mientras se pide; si no, o si no se puede jugar, la baja.
+  function raise(s: Game, i: number, wants: unknown, dt: number) {
+    const p = s.players[i], up = wants === true && p.hp > 0 && (s.phase !== 'roundEnd' || Modes.of(s).roams(s));
+    p.aim = clamp(p.aim + (up ? dt : -dt) / Weapons.get(p.weapon).aim.time, 0, 1);
+  }
+
+  function shoot(s: Game, i: number, input: Input, dt: number) {
+    const p = s.players[i], w = Weapons.get(p.weapon);
     p.cool -= dt;
-    if (!input.fire || p.cool > 0) return;
-    p.cool = PLAYER.cooldown; p.shots++;
-    const off = input.assist ? aimOffset(s, i) : null, near = off && Math.abs(off.yaw) < 0.07 && Math.abs(off.pitch) < 0.16, help = near ? 0.7 * (input.assist || 0) : 0;
-    fire(s, 'player', i, p.yaw + (near ? off.yaw * help : 0), p.pitch + (near ? off.pitch * help : 0), EYE, PLAYER.bolt);
+    if (!input.fire || p.cool > (input.remote ? LATENCY : 0)) return;
+    p.cool = Math.max(0, p.cool) + w.cooldown; p.shots++;
+    const off = input.assist ? aimOffset(s, i) : null, near = off && Math.abs(off.yaw) < 0.07 && Math.abs(off.pitch) < 0.16, help = near ? 0.7 * w.assist * (input.assist || 0) : 0;
+    const yaw = p.yaw + (near ? off.yaw * help : 0), pitch = p.pitch + (near ? off.pitch * help : 0);
+    const wide = Weapons.spread(w.id, p.aim);
+    for (let n = 0; n < w.pellets; n++) {
+      const angle = w.spread && Math.random() * 2 * Math.PI, far = w.spread && Math.sqrt(Math.random()) * wide; // reparto parejo en un círculo
+      fire(s, 'player', i, yaw + Math.cos(angle) * far, pitch + Math.sin(angle) * far, EYE, w.speed, w.id);
+    }
+    s.events.push({ type: 'shot', kind: 'player', by: i, weapon: w.id, x: p.x, z: p.z });
     for (const b of s.bots) if (!b.seen) b.goal = { x: p.x, z: p.z };
   }
 
@@ -293,7 +318,7 @@ export const Sim = (() => {
     b.cool -= dt;
     if (b.charge > 0) {
       b.charge -= dt;
-      if (b.charge <= 0) { b.charge = 0; b.cool = L.cooldown * Modes.of(s).botRest(s) * (0.8 + Math.random() * 0.5); fire(s, 'bot', index, b.yaw + (Math.random() + Math.random() - 1) * L.error * 2, 0, CHEST, L.bolt); }
+      if (b.charge <= 0) { b.charge = 0; b.cool = L.cooldown * Modes.of(s).botRest(s) * (0.8 + Math.random() * 0.5); fire(s, 'bot', index, b.yaw + (Math.random() + Math.random() - 1) * L.error * 2, 0, CHEST, L.bolt); s.events.push({ type: 'shot', kind: 'bot', by: index, weapon: null, x: b.x, z: b.z }); }
     } else if (b.seen > L.react && b.cool <= 0 && Math.abs(off) < 0.12) b.charge = CHARGE;
   }
 
@@ -301,7 +326,7 @@ export const Sim = (() => {
   function stepBolts(s: Game, dt: number) {
     const { versus } = Modes.of(s);
     for (const o of s.bolts) {
-      const len = o.speed * dt, targets: Fighter[] = o.kind === 'bot' ? alive(s.players) : foes(s, o.by), robots = o.kind === 'player' && !versus;
+      const len = o.speed * dt, weapon = Weapons.get(o.weapon), targets: Fighter[] = o.kind === 'bot' ? alive(s.players) : foes(s, o.by), robots = o.kind === 'player' && !versus;
       let tt = Infinity, victim: Fighter | null = null;
       for (const v of targets) {
         const t = rayColumn(o, v, robots ? 0.7 : 0.55, robots ? BOT_TOP : 1.9);
@@ -311,8 +336,8 @@ export const Sim = (() => {
       o.x += o.dx * t; o.y += o.dy * t; o.z += o.dz * t; o.life -= dt; o.age += dt;
       if (victim && tt <= len && tt < ts) {
         o.life = 0;
-        victim.hp = Math.max(0, victim.hp - (o.kind === 'player' ? PLAYER.damage : LEVELS[s.level].damage));
-        if (o.kind === 'player') s.players[o.by].hits++;
+        victim.hp = Math.max(0, victim.hp - (o.kind === 'player' ? weapon.damage : LEVELS[s.level].damage));
+        if (o.kind === 'player') s.players[o.by].hits += 1 / weapon.pellets;
         const kind = robots ? 'bot' : 'player', target = (robots ? s.bots : s.players as Fighter[]).indexOf(victim);
         s.events.push({ type: 'hit', kind, target, by: o.by, from: o.kind, x: o.x, y: o.y, z: o.z, dx: o.dx, dz: o.dz });
         if (victim.hp === 0) {
@@ -351,6 +376,7 @@ export const Sim = (() => {
   // inputs: una entrada por jugador. Con remote, su posición llega por place().
   function step(s: Game, inputs: (Input | undefined)[], dt: number) {
     if (s.phase === 'over') return;
+    s.players.forEach((_, i) => { arm(s, i, inputs[i]?.weapon); raise(s, i, inputs[i]?.aim, dt); });
     s.players.forEach((_, i) => { if (!inputs[i]?.remote && canWalk(s, i)) walk(s, i, inputs[i] || {}, dt); });
     if (s.phase !== 'play') {
       s.t -= dt;
@@ -367,7 +393,7 @@ export const Sim = (() => {
   }
 
   return {
-    create, step, look, walk, place, canWalk, aimOffset, alive, foes, sees, collide, rayCover, nextStep, reach, layout, wrap, yawTo, dist,
-    EYE, ARENA, BODY, PLAYER, GATES, LEVELS,
+    create, step, look, walk, place, arm, raise, canWalk, aimOffset, alive, foes, sees, collide, rayCover, nextStep, reach, layout, wrap, yawTo, dist,
+    EYE, ARENA, BODY, PLAYER, SWAP, GATES, LEVELS,
   };
 })();

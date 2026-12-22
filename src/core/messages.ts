@@ -10,7 +10,7 @@ export interface HostMessage { t: 'partida'; n: number; paused: boolean; game: W
 
 // Del invitado, que solo decide sobre su propio jugador. at: partida y colocación que conoce.
 export interface GuestMessage extends Pick<Player, 'x' | 'z' | 'yaw' | 'pitch' | 'vel' | 'side'> {
-  t: 'yo'; n: number; paused: boolean; at: string; fire: boolean; assist?: number;
+  t: 'yo'; n: number; paused: boolean; at: string; fire: boolean; assist?: number; weapon: string; aim: boolean;
 }
 
 export type Message = HostMessage | GuestMessage;

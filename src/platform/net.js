@@ -6,7 +6,7 @@
 //   up se repite tras cada reconexión; gone es definitivo.
 export const Net = (() => {
   const LIBRARY = { src: 'https://cdnjs.cloudflare.com/ajax/libs/peerjs/1.5.4/peerjs.min.js', integrity: 'sha384-nlUQ8ZqCbvStErob+biJNzSgltf6urV3VGqhfIfzhmg9RXmpeRm76ELw0pYnKlTR' };
-  const PREFIX = 'duelo-arena-', VERSION = 2, LETTERS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789', CODE = new RegExp(`^[${LETTERS}]{5}$`);
+  const PREFIX = 'duelo-arena-', VERSION = 3, LETTERS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789', CODE = new RegExp(`^[${LETTERS}]{5}$`);
   const SILENCE = 7000, RETRY = 3000, SLOW_RETRY = 9000, GIVE_UP = 90000, FIRST_TRY = 30000;
   let session = 0, peer = null, conn = null, state = null, timer = 0;
 

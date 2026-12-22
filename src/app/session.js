@@ -3,6 +3,7 @@ import { Sim } from '../core/sim.ts';
 import { Modes } from '../core/modes/index.ts';
 import { Maps } from '../content/maps.ts';
 import { Light } from '../content/light.ts';
+import { Weapons } from '../content/weapons.ts';
 import { createEffects } from './effects.js';
 import { createOnline } from './online.ts';
 
@@ -106,12 +107,14 @@ export function createSession({ s, input, screens, net, sound, store, address })
     input.edge(dt); spare += dt;
     while (spare >= STEP && s.running()) {
       spare -= STEP;
-      const c = input.controls(), { game, link } = s;
+      const { game, link } = s, c = { ...input.controls(), weapon: s.weapon };
       if (s.guest()) {
         if (Sim.canWalk(game, s.me)) Sim.walk(game, s.me, c, STEP);
         fx.cool -= STEP;
+        if (Sim.arm(game, s.me, s.weapon) && game.phase === 'play') fx.cool = Math.max(fx.cool, Sim.SWAP);
+        Sim.raise(game, s.me, c.aim, STEP);
         if (c.fire) link.fired = true;
-        if (c.fire && fx.cool <= 0 && game.phase === 'play' && s.mine().hp > 0) { fx.cool = Sim.PLAYER.cooldown; effects.myShot(); }
+        if (c.fire && fx.cool <= 0 && game.phase === 'play' && s.mine().hp > 0) { fx.cool = Weapons.get(s.weapon).cooldown; effects.myShot(s.weapon); }
       } else {
         Sim.step(game, [c, link?.remote], STEP);
         const events = game.events; game.events = [];
@@ -138,6 +141,12 @@ export function createSession({ s, input, screens, net, sound, store, address })
     confirm() { if (s.world && s.clock - endedAt > 1.2 && screens.canPlay()) start(); },
     // En línea no se detiene a la otra persona por cambiar de ventana; ocultar la página sí pausa.
     blur() { if (s.link) input.release(); else pause(); },
+    // Elige arma: por su id, o la siguiente (1) o la anterior (-1).
+    takeWeapon(which) {
+      const id = typeof which === 'number' ? Weapons.next(s.weapon, which) : which;
+      if (!s.running() || !Weapons.has(id) || id === s.weapon) return;
+      s.weapon = id; effects.swap();
+    },
     look(yaw, pitch) { if (!s.waiting()) Sim.look(s.game, s.me, yaw, pitch); },
     // Se eligió otra arena u hora: el escenario del menú enseña lo elegido.
     preview() { if (s.view === 'menu' || s.view === 'over' && !s.link) load(solo()); },
@@ -149,6 +158,7 @@ export function createSession({ s, input, screens, net, sound, store, address })
     restore(game) {
       if (!game?.players || !Modes.has(game.mode) || Modes.of(game).online || game.phase === 'over') return;
       load({ map: 'coliseo', hour: 'atardecer', ...game }); screens.setLevel(game.level);
+      s.weapon = Weapons.get(s.mine().weapon).id; s.mine().aim ||= 0;
       s.view = 'playing'; pause();
     },
     snapshot: () => !s.link && (s.playing() || s.view === 'paused') ? { game: s.game } : {},

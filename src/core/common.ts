@@ -9,14 +9,14 @@ export const dist = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.z - b.z);
 export const yawTo = (a: Point, b: Point) => Math.atan2(a.x - b.x, a.z - b.z);
 export const alive = <T extends { hp: number }>(list: T[]) => list.filter(e => e.hp > 0); // quien tiene hp 0 está caído
 
-const newPlayer = (x: number, z: number, yaw: number): Player => ({ x, z, yaw, pitch: 0, hp: 100, cool: 0, turnHeld: 0, vel: 0, side: 0, revive: 0, shots: 0, hits: 0 });
+const newPlayer = (x: number, z: number, yaw: number): Player => ({ x, z, yaw, pitch: 0, hp: 100, weapon: 'rayo', aim: 0, cool: 0, turnHeld: 0, vel: 0, side: 0, revive: 0, shots: 0, hits: 0 });
 export const newBot = (x: number, z: number, hp: number): Bot => ({
   x, z, hp, yaw: Math.atan2(x, z), cool: 1, charge: 0, seen: 0, strafe: Math.random() < 0.5 ? 1 : -1, strafeT: 1,
   think: 0, step: null, goal: { x: 0, z: 14 }, target: 0, retarget: 0, vx: 0, vz: 0,
 });
-// Coloca a los jugadores en sus salidas [x, z, yaw]; conservan su puntería acumulada.
+// Coloca a los jugadores en sus salidas [x, z, yaw]; conservan su arma y su puntería acumulada.
 export function spawnPlayers(s: Game, spots: [number, number, number][]) {
-  s.players = spots.map(([x, z, yaw], i) => Object.assign(newPlayer(x, z, yaw), s.players[i] && { shots: s.players[i].shots, hits: s.players[i].hits }));
+  s.players = spots.map(([x, z, yaw], i) => Object.assign(newPlayer(x, z, yaw), s.players[i] && { weapon: s.players[i].weapon, shots: s.players[i].shots, hits: s.players[i].hits }));
   s.epoch++;
 }
 // Saca n robots por las puertas más alejadas de los jugadores.

@@ -1,6 +1,7 @@
 // Lo que se ve encima de la partida: vida, marcador, avisos y radar.
 import { Sim } from '../core/sim.ts';
 import { Modes } from '../core/modes/index.ts';
+import { Weapons } from '../content/weapons.ts';
 import { createRadar } from './radar.js';
 
 const HINTS = {
@@ -23,6 +24,14 @@ export function createHud(s, hint) {
   const $ = id => document.getElementById(id), drawRadar = createRadar($('radar'));
   const put = (id, text) => { if ($(id).textContent !== text) $(id).textContent = text; };
 
+  // En PC, la lista de armas con su tecla; en el teléfono, el botón dice cuál llevas.
+  const slots = Weapons.LIST.map(({ name }, i) => {
+    const slot = document.createElement('li'), key = document.createElement('kbd');
+    key.textContent = i + 1; slot.append(key, name);
+    return slot;
+  });
+  $('arms').append(...slots);
+
   return function draw() {
     if (!s.inMatch()) return;
     const { game, me, link, fx } = s;
@@ -33,6 +42,13 @@ export function createHud(s, hint) {
     put('nameOther', rival.name);
     put('score', mode.score(game, me));
     put('sub', mode.left(game));
+    const weapon = Weapons.get(p.weapon);
+    slots.forEach((slot, i) => slot.classList.toggle('on', Weapons.LIST[i] === weapon));
+    put('swap', weapon.name);
+    for (const b of $('picker').children) b.classList.toggle('on', b.dataset.weapon === weapon.id);
+    $('aim').style.scale = 1 + Weapons.spread(weapon.id, p.aim) * 8; // la cruz se abre con el desvío
+    const scoped = !!weapon.aim.scope && p.hp > 0 && p.aim > 0.8;
+    $('scope').hidden = !scoped; $('aim').classList.toggle('scoped', scoped);
     $('aim').classList.toggle('hit', fx.mark > 0);
     $('hurt').style.opacity = Math.max(0, fx.hurt) * 0.85;
     $('from').style.opacity = Math.min(1, Math.max(0, fx.from)); $('from').style.transform = `rotate(${Sim.wrap(p.yaw - fx.fromYaw)}rad)`;
