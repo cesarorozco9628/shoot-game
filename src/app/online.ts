@@ -15,19 +15,20 @@ interface Screen { title: string; text: string; play?: string; leave?: string }
 export interface Choices { mode: string; level: Level; map: string; hour: string }
 
 // Lo que la partida en línea pide a las demás partes.
-interface Handlers { room?(code: string): void; absent?(): void; up(mate: string): void; data(m: Message): void; down(): void; gone(reason: string): void }
+interface Handlers { room?(code: string): void; absent?(): void; up(mate: string): void; data(m: Message): void; down(): void; gone(reason: string): void; voice(stream: unknown): void }
 interface Parts {
   s: State;
   net: { host(name: string, on: Handlers): void; join(code: string, name: string, on: Handlers): void; send(m: Message): void; busy(): boolean; leave(): void };
   input: { controls(): Input; isTouch(): boolean };
   screens: { room(code: string, link: string, share: string): void; shareText(text: string): void };
   address: { roomLink(code: string): string; enterRoom(code: string): void; canShare(touch: boolean): boolean; share(what: { title: string; text: string; url: string }, touch: boolean): Promise<string | void> };
+  voice: { hear(stream: unknown): void }; // el sonido que llega del otro; aquí solo se entrega
   effects: { chime(notes: number[]): void; handle(events: GameEvent[]): void };
   // Lo que la sesión hace por la partida en línea.
   game: { show(view: 'lobby', screen: Screen): void; play(): void; over(): void; load(game: Game, fresh: boolean): void; menu(reason: string): void };
 }
 
-export function createOnline({ s, net, input, screens, address, effects, game }: Parts) {
+export function createOnline({ s, net, input, screens, address, voice, effects, game }: Parts) {
   const line = () => ({ code: '', mate: '', up: false, matePaused: false, sent: 0, seen: 0, timer: 0 });
   const stamp = () => `${s.game.id}/${s.game.epoch}`;
   const closed = (reason: string) => { s.link = null; game.menu(reason); };
@@ -64,6 +65,7 @@ export function createOnline({ s, net, input, screens, address, effects, game }:
         if (!link.started) game.show('lobby', { title: 'Se cortó la conexión', text: `Esperando a que ${link.mate} vuelva a entrar.`, leave: 'Cerrar la sala' });
       },
       gone: closed,
+      voice: voice.hear,
     });
   }
 
@@ -83,6 +85,7 @@ export function createOnline({ s, net, input, screens, address, effects, game }:
       },
       down() { link.up = false; if (link.game === undefined) game.show('lobby', { title: 'Reconectando…', text: `Se cortó la conexión con ${link.mate}.`, leave: 'Salir de la sala' }); },
       gone: closed,
+      voice: voice.hear,
     });
   }
 

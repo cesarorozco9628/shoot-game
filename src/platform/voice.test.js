@@ -111,3 +111,10 @@ test('se sabe si el otro habla', () => {
   sound.level = 0; vi.advanceTimersByTime(200); assert(voice.mateTalking()); vi.advanceTimersByTime(200); assert(!voice.mateTalking());
   sound.level = 0.3; voice.hear(null); assert(!voice.mateTalking());
 });
+
+test('con el micrófono siempre abierto, un toque silencia y ocultar la página no lo reabre', async () => {
+  const { voice, tracks } = setup(); await voice.enable(); voice.setAlways(true);
+  voice.toggle(); assert(!tracks[0].enabled); voice.hide(true); voice.hide(false); assert(!tracks[0].enabled);
+  voice.hold(true); assert(tracks[0].enabled); voice.hold(false); assert(!tracks[0].enabled);
+  voice.toggle(); assert(tracks[0].enabled); voice.toggle(); voice.setAlways(false); assert(!tracks[0].enabled);
+});

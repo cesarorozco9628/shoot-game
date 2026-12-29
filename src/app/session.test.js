@@ -7,7 +7,7 @@ import { createState } from './state.ts';
 import { createSession } from './session.js';
 
 function player({ choices = {}, hash = '', net = {}, saved = {} } = {}) {
-  const s = createState(), shown = [], sounds = [];
+  const s = createState(), shown = [], sounds = [], heard = [];
   const picked = { mode: 'duel', level: 'normal', map: 'coliseo', hour: 'atardecer', ...choices };
   const controls = { moveX: 0, moveY: 0, fire: false, assist: 0 };
   s.world = { arena: null, setArena(map, hour) { this.arena = `${map}/${hour}`; }, actor: () => ({}), sparks: { burst() {} } };
@@ -18,13 +18,14 @@ function player({ choices = {}, hash = '', net = {}, saved = {} } = {}) {
       choices: () => picked, name: () => 'Ana', about: () => ({ title: 'Duelo en la arena', text: '', play: 'Jugar' }), canPlay: () => !!shown.at(-1).play && shown.at(-1).ready !== false,
       show: (view, content) => shown.push({ view, ...content }), setLevel() {}, focusPlay() {}, room() {}, shareText() {},
     },
+    voice: { hear: v => heard.push(v), close: () => heard.push('apagado') },
     net: { readCode: t => /^[A-Z0-9]{5}$/.test(t) ? t : null, cleanName: n => n, busy: () => false, leave() {}, ...net },
     sound: { tone: t => sounds.push(t), noise() {}, wake() {} },
     store: { get: k => saved[k] ?? null, set(k, v) { saved[k] = v; } },
     address: { room: () => hash, leaveRoom() { hash = ''; }, enterRoom(c) { hash = c; }, roomLink: c => '#' + c, canShare: () => false },
   });
   const run = seconds => { for (let t = 0; t < seconds; t += 1 / 60) session.tick(1 / 60); };
-  return { s, session, picked, controls, shown, saved, sounds, run, screen: () => shown.at(-1) };
+  return { s, session, picked, controls, shown, saved, sounds, heard, run, screen: () => shown.at(-1) };
 }
 
 // Une a dos jugadores como lo hace platform/net.js; los mensajes pasan por JSON.
@@ -158,4 +159,17 @@ test('en línea la mira del invitado sube al instante y quien dirige la partida 
   guest.session.takeWeapon('aguila'); run(0.5); guest.controls.aim = true; guest.session.tick(1 / 60); assert(guest.s.mine().aim > 0);
   run(0.5); assert.equal(guest.s.mine().aim, 1); assert.equal(host.s.game.players[1].aim, 1); assert.equal(host.s.mine().aim, 0);
   guest.controls.aim = false; run(0.5); assert.equal(guest.s.mine().aim, 0); assert.equal(host.s.game.players[1].aim, 0);
+});
+
+test('en línea: lo que llega del otro se escucha, para quien crea la sala y para quien entra', () => {
+  const { host, guest, on } = room('coop');
+  on.host.voice('voz de Beto'); on.guest.voice('voz de Ana');
+  assert.equal(host.heard.at(-1), 'voz de Beto'); assert.equal(guest.heard.at(-1), 'voz de Ana');
+});
+
+test('un corte o una pausa no apagan el micrófono; salir de la sala apaga el de los dos', () => {
+  const { host, guest, on, run } = room('pvp'); host.session.start(); run(0.2); host.heard.length = guest.heard.length = 0;
+  guest.session.pause(); run(0.1); guest.session.start(); on.host.down(); on.host.up('Beto'); run(0.1);
+  assert.deepEqual([host.heard, guest.heard], [[], []]);
+  guest.session.toMenu(); assert.deepEqual([host.heard, guest.heard], [['apagado'], ['apagado']]);
 });

@@ -8,11 +8,12 @@ const LOUD = 0.02, TAIL = 300; // nivel que cuenta como voz y ms que sigue encen
 export function createVoice({ call, hangup, context, store, media, player, changed, gestures = globalThis }) {
   const saved = store.get('duelo-voz-volumen'), kept = saved ? Number(saved) : 100;
   let mic = 'off', reason = '', stream = null, request = 0; // mic: off | asking | ready
-  let held = false, toggled = false, hidden = false, always = store.get('duelo-voz-abierta') === '1';
+  let held = false, toggled = false, // el toque abre el micrófono o, si está siempre abierto, lo silencia
+     hidden = false, always = store.get('duelo-voz-abierta') === '1';
   let volume = kept >= 0 && kept <= 100 ? kept : 100;
   let heard = null, source = null, analyser = null, samples = null, loudAt = -Infinity;
 
-  const isOpen = () => mic === 'ready' && !hidden && (held || toggled || always);
+  const isOpen = () => mic === 'ready' && !hidden && (held || toggled !== always);
   // Única puerta de salida de la voz: la pista solo está encendida cuando el micrófono está abierto.
   function apply() {
     const open = isOpen();
@@ -80,8 +81,8 @@ export function createVoice({ call, hangup, context, store, media, player, chang
     // Sin micrófono listo no cuentan: así, al dar permiso, nunca se abre por una tecla anterior.
     hold(on) { const next = on && mic === 'ready'; if (next !== held) { held = next; apply(); } },
     toggle() { if (mic === 'ready') { toggled = !toggled; apply(); } },
-    setAlways(on) { always = on; store.set('duelo-voz-abierta', on ? '1' : '0'); apply(); },
-    hide(on) { hidden = on; if (on) held = toggled = false; apply(); },
+    setAlways(on) { always = on; toggled = false; store.set('duelo-voz-abierta', on ? '1' : '0'); apply(); },
+    hide(on) { hidden = on; if (on) { held = false; toggled &&= always; } apply(); },
     close() { disable(); hear(null); },
     mateTalking() {
       const now = Date.now();
