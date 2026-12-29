@@ -49,6 +49,8 @@ button{font:700 17px Barlow,system-ui,sans-serif;color:inherit;min-height:44px;b
 #sub:empty{display:none}
 .mid{display:grid;justify-items:center}
 .rival.mate .bar i{background:var(--gold)}
+.mic,.life.talking b::after{display:inline-block;width:1.15em;height:1.15em;background:currentColor;--mic:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.4' stroke-linecap='round'%3E%3Crect x='9' y='3' width='6' height='11' rx='3' fill='%23000'/%3E%3Cpath d='M5 11a7 7 0 0 0 14 0M12 18v4'/%3E%3C/svg%3E");-webkit-mask:var(--mic) center/contain no-repeat;mask:var(--mic) center/contain no-repeat}
+.life.talking b::after{content:'';width:1.5em;height:1.5em;margin-left:6px;vertical-align:-.2em;color:var(--gold)}
 #help{position:absolute;left:50%;top:58%;transform:translateX(-50%);width:min(340px,calc(100% - 32px));text-align:center;font-weight:700;background:#0a2a33cc;border-radius:4px;padding:8px 12px}
 #help .bar i{background:var(--gold);transition:none}
 #panel input[type=text]{width:100%;min-height:46px;padding:0 12px;border:2px solid #ffffff4d;border-radius:4px;background:#072a34;color:var(--cream);font:700 17px Barlow,system-ui,sans-serif;user-select:text;-webkit-user-select:text}
@@ -58,6 +60,9 @@ button{font:700 17px Barlow,system-ui,sans-serif;color:inherit;min-height:44px;b
 #join label{grid-column:1/-1;font-weight:700}
 #code{text-transform:uppercase}
 #join button,#share{padding:0 18px;border-radius:4px;background:var(--cream);color:var(--ink)}
+#voice{margin-bottom:18px}#voice .row{margin-top:0}#voice p{margin:8px 0 0;font-size:15px}
+#voice.open #talk{background:var(--cream);color:var(--ink)}
+#mic[aria-disabled=true]{opacity:.6;cursor:wait}
 #share{width:100%;min-height:56px;background:var(--gold);font-size:18px}
 #room{font:400 clamp(40px,9vw,58px)/1 "Bowlby One",Impact,sans-serif;letter-spacing:.06em;margin:0 0 16px;user-select:text;-webkit-user-select:text}
 #link{margin:12px 0 0!important;font-size:15px;overflow-wrap:anywhere;user-select:text;-webkit-user-select:text}
@@ -93,7 +98,7 @@ kbd{display:grid;place-items:center;min-width:34px;height:34px;padding:0 9px;bor
 
 #touch{position:fixed;inset:0;display:none}
 .touch.playing #touch{display:block}
-#touch>*{position:absolute;touch-action:none}
+#touch{pointer-events:none}#touch>*{position:absolute;touch-action:none;pointer-events:auto}
 #moveZone{left:0;bottom:0;width:45%;height:72%}
 #lookZone{right:0;bottom:0;width:55%;height:calc(100% - 130px)}
 #stick{left:calc(104px + var(--sl));top:calc(100% - 104px - var(--sb));width:124px;height:124px;margin:-62px;border-radius:50%;border:3px solid #fff3dc8c;background:#0a2a3359;display:grid;place-items:center;pointer-events:none}
@@ -109,6 +114,8 @@ kbd{display:grid;place-items:center;min-width:34px;height:34px;padding:0 9px;bor
 #picker{display:flex;gap:4px;left:calc(12px + var(--sl));right:calc(12px + var(--sr));top:calc(184px + var(--st));max-width:420px;margin:auto}
 #touch #picker button{flex:1 1 0;min-width:0;height:52px;border-radius:4px;background:var(--ink);font-size:14px}
 #touch #picker .on{background:var(--cream);color:var(--ink)}
+#touch #touchMic{right:calc(78px + var(--sr));top:calc(70px + var(--st));width:48px;height:48px;background:var(--ink);font-size:22px}
+#touch #touchMic.on{background:var(--cream);color:var(--ink)}
 #fireLeft{left:calc(22px + var(--sl));bottom:calc(214px + var(--sb));width:60px;height:60px}
 .touch #radar{bottom:auto;top:calc(72px + var(--st));width:100px;height:100px}
 .touch .tools{bottom:auto;top:calc(72px + var(--st))}
@@ -145,9 +152,9 @@ kbd{display:grid;place-items:center;min-width:34px;height:34px;padding:0 9px;bor
   #from{width:170px;height:170px;margin:-85px}
   #fireLeft{bottom:calc(226px + var(--sb));left:calc(124px + var(--sl))}
   .touch #radar{width:84px;height:84px}
-  #picker{left:calc(196px + var(--sl));right:calc(92px + var(--sr));top:calc(88px + var(--st))}
+  #picker{left:calc(196px + var(--sl));right:calc(140px + var(--sr));top:calc(100px + var(--st))}
 }
-@media(max-width:380px){#touch #sight{right:calc(48px + var(--sr));bottom:calc(208px + var(--sb))}#touch #picker button{font-size:12px}}
+@media(max-width:380px){#touch #sight{right:calc(48px + var(--sr));bottom:calc(208px + var(--sb))}#touch #picker button{font-size:12px}#touch #touchMic{right:calc(16px + var(--sr));top:calc(124px + var(--st))}}
 @media(max-width:560px){
   #panel{background:linear-gradient(#072a34d9,#072a34e6)}
   .top{gap:8px}.life b{font-size:14px}#score{font-size:22px;padding:8px 10px}
@@ -162,7 +169,7 @@ kbd{display:grid;place-items:center;min-width:34px;height:34px;padding:0 9px;bor
   <div id="hurt"></div>
   <svg id="from" viewBox="-110 -110 220 220" aria-hidden="true"><path d="M-34-92A98 98 0 0 1 34-92L26-74A78 78 0 0 0-26-74Z" fill="#f0385a"/></svg>
   <div class="top">
-    <div class="life"><b id="nameMe">Tú</b><div class="bar"><i id="hpMe"></i></div></div>
+    <div class="life" id="self"><b id="nameMe">Tú</b><div class="bar"><i id="hpMe"></i></div></div>
     <div class="mid"><div id="score">0–0</div><div id="sub"></div></div>
     <div class="life rival" id="other"><b id="nameOther">Máximo, el robot</b><div class="bar"><i id="hpOther"></i></div></div>
   </div>
@@ -178,6 +185,7 @@ kbd{display:grid;place-items:center;min-width:34px;height:34px;padding:0 9px;bor
 <div id="touch" aria-hidden="true">
   <div id="moveZone"></div><div id="lookZone"></div>
   <div id="stick"><div id="knob"></div></div>
+  <button id="touchMic" type="button" tabindex="-1" hidden><i class="mic"></i></button>
   <button id="swap" type="button" tabindex="-1"></button>
   <div id="picker" hidden></div>
   <button id="sight" type="button" tabindex="-1">Mira</button>
@@ -205,6 +213,7 @@ kbd{display:grid;place-items:center;min-width:34px;height:34px;padding:0 9px;bor
         <label for="arena">Arena<select id="arena"><option value="coliseo">Coliseo</option><option value="jardin">Jardín del emperador</option><option value="cantera">Cantera</option><option value="azar">Al azar</option></select></label>
         <label for="hora">Hora<select id="hora"><option value="auto">Automática</option><option value="amanecer">Amanecer</option><option value="dia">Día</option><option value="atardecer">Atardecer</option><option value="noche">Noche</option></select></label>
       </div>
+      <div id="voice" hidden><div class="row"><button id="mic" type="button">Activar micrófono</button><button id="talk" type="button" hidden>Hablar</button></div><p id="micNote" role="status"></p></div>
       <button id="play" type="button" disabled>Cargando…</button>
       <button id="menu" type="button" hidden>Terminar la partida</button>
       <form id="join" hidden><label for="code">¿Te pasaron un código?</label><input id="code" type="text" maxlength="9" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="K7PXM"><button type="submit">Entrar</button></form>
@@ -219,6 +228,10 @@ kbd{display:grid;place-items:center;min-width:34px;height:34px;padding:0 9px;bor
         <button id="sound" type="button">Sonido: sí</button>
         <button id="full" class="tact" type="button">Pantalla completa</button>
       </div>
+      <div id="voiceOptions">
+        <label class="sens" for="voiceVolume"><span>Volumen de la voz</span><output id="voiceVolumeOut" for="voiceVolume">100 %</output><input id="voiceVolume" type="range" min="0" max="100" step="5" value="100"></label>
+        <label class="tick"><input id="voiceAlways" type="checkbox">Micrófono siempre abierto en línea</label>
+      </div>
       <button id="install" type="button" hidden>Instalar el juego</button>
       <p id="iosInstall" hidden>Para instalarlo: abre el menú Compartir del navegador y elige «Agregar a inicio».</p>
       </div>
@@ -227,6 +240,7 @@ kbd{display:grid;place-items:center;min-width:34px;height:34px;padding:0 9px;bor
         <dt class="desk"><kbd>Mouse</kbd></dt><dd class="desk">Mirar; clic izquierdo o espacio para disparar</dd>
         <dt class="desk"><kbd>Clic der.</kbd></dt><dd class="desk">Mantén para usar la mira; también Mayús</dd>
         <dt class="desk"><kbd>1</kbd>–<kbd>5</kbd></dt><dd class="desk">Cambiar de arma; también Q o la rueda</dd>
+        <dt class="desk"><kbd>V</kbd></dt><dd class="desk">Mantén para hablar en línea</dd>
         <dt class="desk"><kbd>Esc</kbd></dt><dd class="desk">Pausa y liberar el cursor (M: sonido)</dd>
         <dt class="tact"><kbd>Izquierda</kbd></dt><dd class="tact">Apoya el pulgar para moverte</dd>
         <dt class="tact"><kbd>Derecha</kbd></dt><dd class="tact">Arrastra para mirar, también desde el botón de disparo</dd>

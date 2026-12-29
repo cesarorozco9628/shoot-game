@@ -19,8 +19,8 @@ export function message(s) {
   return game.phase === 'roundEnd' ? Modes.of(game).ended(game, s.me) : '';
 }
 
-// hint: 'click', 'libre' o '' según si falta capturar el cursor.
-export function createHud(s, hint) {
+// hint: 'click', 'libre' o '' según si falta capturar el cursor. voice: el chat de voz.
+export function createHud(s, hint, voice) {
   const $ = id => document.getElementById(id), drawRadar = createRadar($('radar'));
   const put = (id, text) => { if ($(id).textContent !== text) $(id).textContent = text; };
 
@@ -40,6 +40,10 @@ export function createHud(s, hint) {
     $('hpMe').style.width = p.hp + '%'; $('hpOther').style.width = rival.hp + '%';
     $('other').classList.toggle('mate', !!mate);
     put('nameOther', rival.name);
+    // El mío avisa de que me oyen, hable o no; el del otro, de que está hablando.
+    const { mic, open } = voice.state();
+    $('self').classList.toggle('talking', open); $('other').classList.toggle('talking', !!link && voice.mateTalking());
+    $('touchMic').hidden = mic !== 'ready'; $('touchMic').classList.toggle('on', open);
     put('score', mode.score(game, me));
     put('sub', mode.left(game));
     const weapon = Weapons.get(p.weapon);

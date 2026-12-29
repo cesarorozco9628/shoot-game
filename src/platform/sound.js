@@ -22,5 +22,5 @@ export const Sound = (() => {
     try { audio = audio || new (window.AudioContext || window.webkitAudioContext)(); audio.resume().catch(() => {}); } catch { audio = null; }
   }
   function toggle() { muted = !muted; Store.set('duelo-mudo', muted ? '1' : '0'); return muted; }
-  return { tone, noise, wake, toggle, isMuted: () => muted };
+  return { tone, noise, wake, toggle, isMuted: () => muted, context: () => audio };
 })();

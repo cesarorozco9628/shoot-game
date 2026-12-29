@@ -10,11 +10,11 @@ import { createOnline } from './online.ts';
 const STEP = 1 / 120;
 const LEVEL = { facil: 'fácil', normal: 'normal', dificil: 'difícil' };
 
-export function createSession({ s, input, screens, net, sound, store, address }) {
+export function createSession({ s, input, screens, net, sound, store, address, voice }) {
   let spare = 0, endedAt = -9, best = 0; // best: el récord que había al empezar la partida
   const effects = createEffects({ s, sound, over: finish });
   const online = createOnline({
-    s, net, input, screens, address, effects,
+    s, net, input, screens, address, voice, effects,
     game: { show, play: () => show('playing'), over: finish, load, menu: toMenu },
   });
 
@@ -50,7 +50,7 @@ export function createSession({ s, input, screens, net, sound, store, address })
 
   // reason: por qué se cerró la sala, si se cerró.
   function toMenu(reason) {
-    keepRecord(); online.leave();
+    keepRecord(); online.leave(); voice.close();
     s.me = 0; s.invited = null; load(solo());
     const about = screens.about(), { mode, level } = screens.choices();
     address.leaveRoom();

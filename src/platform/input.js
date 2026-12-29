@@ -1,5 +1,5 @@
 // Teclado, mouse y pantalla táctil.
-// on: { playing(), look(yaw, pitch), weapon(id o ±1), sight() → aumento de la vista, aimOffset(), pause(), blur(), confirm(), toggleSound() }
+// on: { playing(), look(yaw, pitch), weapon(id o ±1), sight() → aumento de la vista, aimOffset(), pause(), blur(), confirm(), toggleSound(), talk(sí o no), talkToggle() }
 import { Weapons } from '../content/weapons.ts';
 import { Store } from './storage.js';
 
@@ -51,6 +51,8 @@ export function createInput(on) {
   // Teclado
   addEventListener('keydown', e => {
     if (e.ctrlKey || e.metaKey || e.altKey) return;
+    // Se puede hablar también en la sala, en pausa y en el resultado.
+    if (e.code === 'KeyV' && e.target.type !== 'text') { if (!e.repeat) on.talk(true); return; }
     const k = KEYS[e.code];
     if (on.playing()) {
       if (k) {
@@ -62,10 +64,11 @@ export function createInput(on) {
       else if (e.code === 'KeyM' && !e.repeat) on.toggleSound();
     } else if (!e.repeat && (e.code === 'Space' || e.code === 'Enter') && e.target.tagName !== 'BUTTON' && !/checkbox|text/.test(e.target.type)) { on.confirm(); e.preventDefault(); }
   });
+  addEventListener('keyup', e => { if (e.code === 'KeyV') on.talk(false); });
   addEventListener('keyup', e => { const k = KEYS[e.code]; if (k) { held[k] = false; if (on.playing()) e.preventDefault(); } });
   // macOS no avisa al soltar teclas mientras Cmd está pulsada: se sueltan todas.
-  addEventListener('keyup', e => { if (e.key === 'Meta') held = {}; });
-  addEventListener('blur', on.blur);
+  addEventListener('keyup', e => { if (e.key === 'Meta') { held = {}; on.talk(false); } });
+  addEventListener('blur', () => { on.talk(false); on.blur(); });
   document.addEventListener('visibilitychange', () => { if (document.hidden) on.pause(); });
 
   // Mouse: con el cursor capturado mueve la vista; si el navegador no lo permite,
@@ -165,6 +168,7 @@ export function createInput(on) {
   function setSighted(value) { sighted = value; $('sight').classList.toggle('on', value); }
   function openPicker(open) { $('picker').hidden = !open; $('swap').classList.toggle('on', open); }
   tap($('sight'), () => setSighted(!sighted));
+  tap($('touchMic'), on.talkToggle);
   tap($('swap'), () => openPicker($('picker').hidden));
   for (const { id, name } of Weapons.LIST) {
     const b = document.createElement('button'); b.type = 'button'; b.tabIndex = -1; b.textContent = name; b.dataset.weapon = id;
