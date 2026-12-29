@@ -98,7 +98,7 @@ kbd{display:grid;place-items:center;min-width:34px;height:34px;padding:0 9px;bor
 
 #touch{position:fixed;inset:0;display:none}
 .touch.playing #touch{display:block}
-#touch>*{position:absolute;touch-action:none}
+#touch{pointer-events:none}#touch>*{position:absolute;touch-action:none;pointer-events:auto}
 #moveZone{left:0;bottom:0;width:45%;height:72%}
 #lookZone{right:0;bottom:0;width:55%;height:calc(100% - 130px)}
 #stick{left:calc(104px + var(--sl));top:calc(100% - 104px - var(--sb));width:124px;height:124px;margin:-62px;border-radius:50%;border:3px solid #fff3dc8c;background:#0a2a3359;display:grid;place-items:center;pointer-events:none}
@@ -152,7 +152,7 @@ kbd{display:grid;place-items:center;min-width:34px;height:34px;padding:0 9px;bor
   #from{width:170px;height:170px;margin:-85px}
   #fireLeft{bottom:calc(226px + var(--sb));left:calc(124px + var(--sl))}
   .touch #radar{width:84px;height:84px}
-  #picker{left:calc(196px + var(--sl));right:calc(140px + var(--sr));top:calc(88px + var(--st))}
+  #picker{left:calc(196px + var(--sl));right:calc(140px + var(--sr));top:calc(100px + var(--st))}
 }
 @media(max-width:380px){#touch #sight{right:calc(48px + var(--sr));bottom:calc(208px + var(--sb))}#touch #picker button{font-size:12px}}
 @media(max-width:560px){

@@ -22,6 +22,7 @@ Las tipografías se cargan desde Google Fonts y la conexión en línea usa PeerJ
 | Disparar | Clic izquierdo o espacio | Botones de disparo |
 | Mira | Mantener clic derecho o Mayús | Botón «Mira»: un toque la sube y otro la baja |
 | Cambiar de arma | 1 a 5, Q o la rueda | Botón con el nombre del arma: abre la lista |
+| Hablar (en línea) | Mantener V | Botón del micrófono: un toque lo abre y otro lo cierra |
 | Pausa | Esc o P | Botón «Pausa» |
 | Sonido | M | Menú |
 
@@ -59,6 +60,17 @@ Los dispositivos se conectan directamente entre sí por WebRTC; el servicio púb
 - En una conexión directa, cada dispositivo puede conocer la dirección IP del otro. Está pensado para jugar con conocidos.
 - Dirige la partida el dispositivo de quien creó la sala, sin protección contra trampas.
 
+### Chat de voz
+
+En la sala, en pausa o al terminar, pulsa «Activar micrófono» y acepta el permiso del navegador. Quien no lo active juega igual y escucha al otro.
+
+- El micrófono empieza cerrado. En Ajustes se puede dejar siempre abierto; entonces el botón del micrófono sirve para silenciarte.
+- El icono junto a tu nombre indica que te oyen; junto al del otro, que está hablando.
+- «Volumen de la voz» es independiente del sonido del juego. En iPhone solo silencia al llegar a cero: el volumen se cambia con los botones del teléfono.
+- Con audífonos se evita el eco.
+- El juego no graba el audio. Va directo entre los dos dispositivos y, si la red no lo permite, puede pasar por el servidor de retransmisión de PeerJS.
+- Necesita HTTPS (o `localhost`), y se apaga al salir de la sala.
+
 ## Instalar en el teléfono
 
 El juego es una PWA. Publicado en una dirección HTTPS, se instala como una aplicación y los modos a solas funcionan sin conexión:
@@ -75,7 +87,7 @@ El código está en `src/`, en capas. Cada capa solo puede importar las que se i
 | `content/` | Datos: `maps.ts` (arenas: cobertura, botiquín y tema), `light.ts` (horas del día) y `weapons.ts` (números de cada arma) | nada |
 | `core/` | `sim.ts` (reglas, colisiones e IA de los robots) y `modes/` (un archivo por modo de juego), `types.ts` (la forma de una partida) y `messages.ts` (lo que se envían los dos jugadores), sin navegador ni dibujo | `content` |
 | `render/` | three.js: `arena.js` (escenario pintado en código), `fighter.js` (gladiadores), `weapon.js` (armas), `world.js` (actores y efectos), `actors.js` (cómo se mueve un personaje) y `view.js` (cámara y cada cuadro) | `core`, `content` |
-| `platform/` | Navegador: `input.js` (controles), `sound.js`, `storage.js` (preferencias), `net.js` (salas y reconexión), `address.js` (enlace de la sala), `install.js` (instalación y pantalla completa) y `sw.js` (uso sin conexión) | `core`, `content` |
+| `platform/` | Navegador: `input.js` (controles), `sound.js`, `storage.js` (preferencias), `net.js` (salas, reconexión y llamadas de voz), `voice.js` (micrófono y escucha), `address.js` (enlace de la sala), `install.js` (instalación y pantalla completa) y `sw.js` (uso sin conexión) | `core`, `content` |
 | `ui/` | `screens.js` (menú, sala, pausa y resultado), `hud.js` y `radar.js` | `core`, `content` |
 | `app/` | `state.ts` (estado compartido), `session.js` (qué partida hay y paso entre pantallas), `online.ts` (partida en línea), `effects.js` (sonido y efectos) y `main.js` (une todo y mueve el bucle) | todas |
 
