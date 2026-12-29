@@ -15,7 +15,7 @@ function setup({ saved = {}, media, play } = {}) {
   };
   const stream = () => { const t = track(); return { getAudioTracks: () => [t], getTracks: () => [t] }; };
   const ears = { srcObject: null, volume: 1, muted: false, plays: 0, async play() { this.plays++; if (play) return play(); }, pause() {} };
-  const context = { createAnalyser: () => ({ fftSize: 0, getFloatTimeDomainData: d => d.fill(sound.level) }), createMediaStreamSource: () => ({ connect() {}, disconnect() {} }) };
+  const context = { createAnalyser: () => ({ fftSize: 0, getFloatTimeDomainData: d => d.fill(sound.level) }), createMediaStreamSource() { if (sound.broken) throw new Error('sin medidor'); return { connect() {}, disconnect() {} }; } };
   const devices = media === undefined ? { asked: [], async getUserMedia(what) { this.asked.push(what); return stream(); } } : media;
   let told = 0;
   const voice = createVoice({
@@ -117,4 +117,17 @@ test('con el micrófono siempre abierto, un toque silencia y ocultar la página 
   voice.toggle(); assert(!tracks[0].enabled); voice.hide(true); voice.hide(false); assert(!tracks[0].enabled);
   voice.hold(true); assert(tracks[0].enabled); voice.hold(false); assert(!tracks[0].enabled);
   voice.toggle(); assert(tracks[0].enabled); voice.toggle(); voice.setAlways(false); assert(!tracks[0].enabled);
+});
+
+test('en el teléfono el audio bloqueado se reintenta al levantar el dedo', async () => {
+  let blocked = true; const { voice, ears, stream, gestures } = setup({ play: () => { if (blocked) throw refusal('NotAllowedError'); } });
+  voice.hear(stream()); await vi.advanceTimersByTimeAsync(0);
+  gestures.dispatchEvent(new Event('pointerdown')); await vi.advanceTimersByTimeAsync(0); assert.equal(ears.plays, 2); // aún no cuenta como toque
+  blocked = false; gestures.dispatchEvent(new Event('pointerup')); await vi.advanceTimersByTimeAsync(0); assert.equal(ears.plays, 3);
+  gestures.dispatchEvent(new Event('click')); assert.equal(ears.plays, 3);
+});
+
+test('si el medidor de voz falla, el marcador sigue y se sigue oyendo', () => {
+  const { voice, stream, ears, sound } = setup(); sound.broken = true; voice.hear(stream());
+  assert.equal(voice.mateTalking(), false); assert(ears.srcObject);
 });

@@ -45,7 +45,7 @@ export function createScreens(s) {
   function drawVoice() {
     const { mic, open, always, volume } = voice, { link } = s;
     $('voice').hidden = !(link?.mate && ['lobby', 'paused', 'over'].includes(s.view));
-    $('mic').textContent = MIC[mic]; $('mic').disabled = mic === 'asking';
+    $('mic').textContent = MIC[mic]; $('mic').setAttribute('aria-disabled', mic === 'asking'); // deshabilitarlo de verdad perdería el foco
     $('talk').hidden = mic !== 'ready'; $('talk').textContent = open ? 'Dejar de hablar' : 'Hablar';
     $('voice').classList.toggle('open', open); $('talk').classList.toggle('tact', !always);
     if (link) $('micNote').textContent = micNote(voice, link.mate);

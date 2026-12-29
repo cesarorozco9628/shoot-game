@@ -2,6 +2,7 @@
 // No sabe cómo viaja la voz: call(stream) y hangup() la ponen en la conexión y la quitan.
 const AUDIO = { echoCancellation: true, noiseSuppression: true, autoGainControl: true };
 const REASONS = { NotAllowedError: 'denied', NotFoundError: 'missing' };
+const GESTURES = ['pointerdown', 'pointerup', 'click', 'keydown']; // con el dedo, el permiso para sonar llega al levantarlo
 const LOUD = 0.02, TAIL = 300; // nivel que cuenta como voz y ms que sigue encendido el indicador
 
 // context() → AudioContext o null. changed() avisa de que state() cambió.
@@ -53,10 +54,10 @@ export function createVoice({ call, hangup, context, store, media, player, chang
   player.volume = volume / 100; player.muted = volume === 0;
 
   // El navegador puede exigir un toque antes de dejar sonar algo.
-  const unblock = () => { gestures.removeEventListener('pointerdown', unblock); gestures.removeEventListener('keydown', unblock); play(); };
+  const unblock = () => { GESTURES.forEach(g => gestures.removeEventListener(g, unblock)); play(); };
   function play() {
     if (!heard) return;
-    player.play().catch(() => { gestures.addEventListener('pointerdown', unblock); gestures.addEventListener('keydown', unblock); });
+    player.play().catch(() => GESTURES.forEach(g => gestures.addEventListener(g, unblock)));
   }
   function hear(next) {
     source?.disconnect(); source = null; loudAt = -Infinity;
@@ -82,11 +83,12 @@ export function createVoice({ call, hangup, context, store, media, player, chang
     hold(on) { const next = on && mic === 'ready'; if (next !== held) { held = next; apply(); } },
     toggle() { if (mic === 'ready') { toggled = !toggled; apply(); } },
     setAlways(on) { always = on; toggled = false; store.set('duelo-voz-abierta', on ? '1' : '0'); apply(); },
-    hide(on) { hidden = on; if (on) { held = false; toggled &&= always; } apply(); },
+    // Fuera de la página nunca se envía voz. Al volver solo se reabre si está siempre abierto.
+    hide(on) { if (on === hidden) return; hidden = on; if (on) { held = false; toggled &&= always; } apply(); },
     close() { disable(); hear(null); },
     mateTalking() {
       const now = Date.now();
-      if (level() > LOUD) loudAt = now;
+      try { if (level() > LOUD) loudAt = now; } catch { /* sin indicador, pero se sigue oyendo */ }
       return now - loudAt < TAIL;
     },
   };

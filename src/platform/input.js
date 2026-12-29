@@ -15,7 +15,6 @@ export function createInput(on) {
   let held = {}, aimBy = 'mouse', mouseFire = false, mouseAim = false, sighted = false, cursor = null, hintUntil = 0, wasLocked = false, locked = false;
 
   function release() {
-    on.talk(false);
     held = {}; mouseFire = mouseAim = sighted = false; cursor = null; stick.id = null; stick.x = stick.y = 0; fingers.clear(); firing.clear(); openPicker(false);
     document.querySelectorAll('#touch .on').forEach(b => b.classList.remove('on'));
     drawStick();
@@ -69,7 +68,7 @@ export function createInput(on) {
   addEventListener('keyup', e => { const k = KEYS[e.code]; if (k) { held[k] = false; if (on.playing()) e.preventDefault(); } });
   // macOS no avisa al soltar teclas mientras Cmd está pulsada: se sueltan todas.
   addEventListener('keyup', e => { if (e.key === 'Meta') { held = {}; on.talk(false); } });
-  addEventListener('blur', on.blur);
+  addEventListener('blur', () => { on.talk(false); on.blur(); });
   document.addEventListener('visibilitychange', () => { if (document.hidden) on.pause(); });
 
   // Mouse: con el cursor capturado mueve la vista; si el navegador no lo permite,

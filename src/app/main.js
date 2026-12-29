@@ -41,12 +41,15 @@ screens.listen({
   play: session.start, menu: () => session.toMenu(), pause: session.pause, sound: toggleSound, share: session.share, mode: () => session.toMenu(), level: session.levelChanged,
   map(id) { Store.set('duelo-arena', id); session.preview(); },
   hour(id) { Store.set('duelo-hora', id); session.preview(); },
-  mic: () => voice.state().mic === 'off' ? voice.enable() : voice.disable(), talk: voice.toggle, always: voice.setAlways, volume: voice.setVolume,
+  mic: () => { const { mic } = voice.state(); if (mic === 'off') voice.enable(); else if (mic === 'ready') voice.disable(); }, talk: voice.toggle, always: voice.setAlways, volume: voice.setVolume,
   join(text) { const code = Net.readCode(text); if (code) session.joinRoom(code); return !!code; },
 });
 addEventListener('hashchange', session.hashChanged);
 addEventListener('pagehide', session.closing);
-document.addEventListener('visibilitychange', () => voice.hide(document.hidden));
+// En otra ventana o aplicación no se envía voz. Un toque también cuenta como volver, por si no llega el aviso de foco.
+document.addEventListener('visibilitychange', () => voice.hide(document.hidden || !document.hasFocus()));
+addEventListener('blur', () => voice.hide(true));
+for (const back of ['focus', 'pointerdown', 'keydown']) addEventListener(back, () => voice.hide(false), true);
 
 let last = 0;
 function frame(now) {

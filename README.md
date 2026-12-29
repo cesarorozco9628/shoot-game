@@ -69,7 +69,7 @@ En la sala, en pausa o al terminar, pulsa «Activar micrófono» y acepta el per
 - «Volumen de la voz» es independiente del sonido del juego. En iPhone solo silencia al llegar a cero: el volumen se cambia con los botones del teléfono.
 - Con audífonos se evita el eco.
 - El juego no graba el audio. Va directo entre los dos dispositivos y, si la red no lo permite, puede pasar por el servidor de retransmisión de PeerJS.
-- Necesita HTTPS (o `localhost`), y se apaga al salir de la sala.
+- Necesita HTTPS (o `localhost`), y se apaga al salir de la sala. Al cambiar de ventana o de aplicación deja de enviar.
 
 ## Instalar en el teléfono
 

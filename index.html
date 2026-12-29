@@ -50,7 +50,7 @@ button{font:700 17px Barlow,system-ui,sans-serif;color:inherit;min-height:44px;b
 .mid{display:grid;justify-items:center}
 .rival.mate .bar i{background:var(--gold)}
 .mic,.life.talking b::after{display:inline-block;width:1.15em;height:1.15em;background:currentColor;--mic:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.4' stroke-linecap='round'%3E%3Crect x='9' y='3' width='6' height='11' rx='3' fill='%23000'/%3E%3Cpath d='M5 11a7 7 0 0 0 14 0M12 18v4'/%3E%3C/svg%3E");-webkit-mask:var(--mic) center/contain no-repeat;mask:var(--mic) center/contain no-repeat}
-.life.talking b::after{content:'';margin-left:6px;vertical-align:-.2em;color:var(--gold)}
+.life.talking b::after{content:'';width:1.5em;height:1.5em;margin-left:6px;vertical-align:-.2em;color:var(--gold)}
 #help{position:absolute;left:50%;top:58%;transform:translateX(-50%);width:min(340px,calc(100% - 32px));text-align:center;font-weight:700;background:#0a2a33cc;border-radius:4px;padding:8px 12px}
 #help .bar i{background:var(--gold);transition:none}
 #panel input[type=text]{width:100%;min-height:46px;padding:0 12px;border:2px solid #ffffff4d;border-radius:4px;background:#072a34;color:var(--cream);font:700 17px Barlow,system-ui,sans-serif;user-select:text;-webkit-user-select:text}
@@ -62,7 +62,7 @@ button{font:700 17px Barlow,system-ui,sans-serif;color:inherit;min-height:44px;b
 #join button,#share{padding:0 18px;border-radius:4px;background:var(--cream);color:var(--ink)}
 #voice{margin-bottom:18px}#voice .row{margin-top:0}#voice p{margin:8px 0 0;font-size:15px}
 #voice.open #talk{background:var(--cream);color:var(--ink)}
-#mic:disabled{opacity:.6;cursor:wait}
+#mic[aria-disabled=true]{opacity:.6;cursor:wait}
 #share{width:100%;min-height:56px;background:var(--gold);font-size:18px}
 #room{font:400 clamp(40px,9vw,58px)/1 "Bowlby One",Impact,sans-serif;letter-spacing:.06em;margin:0 0 16px;user-select:text;-webkit-user-select:text}
 #link{margin:12px 0 0!important;font-size:15px;overflow-wrap:anywhere;user-select:text;-webkit-user-select:text}
